@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"regexp"
 	"strings"
 	"testing"
 
@@ -42,5 +43,22 @@ func TestFormCheckbox(t *testing.T) {
 	g.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
 	if got["LFS"] != "false" {
 		t.Errorf("pre-checked then toggled: %v", got)
+	}
+}
+
+var reverseVideo = regexp.MustCompile(`\x1b\[7[;m]`)
+
+// TestFormCursorVisible: the cursor is drawn with the session's renderer.
+// lipgloss's global renderer (what bubbles uses by default) sees no terminal
+// on the server, as in this test, and would drop the reverse video.
+func TestFormCursorVisible(t *testing.T) {
+	ctx := &Ctx{St: stylesFor(termenv.TrueColor)}
+	for _, fl := range []*Field{{Label: "Name", Value: "ab"}, {Label: "Body", Value: "ab", Multiline: true}} {
+		f := NewForm(ctx, "x", []*Field{fl}, func(map[string]string) (tea.Cmd, error) { return nil, nil })
+		f.SetSize(80, 30)
+		f.Init()
+		if v := f.View(); !reverseVideo.MatchString(v) {
+			t.Errorf("%s: no cursor (reverse video) in\n%q", fl.Label, v)
+		}
 	}
 }

@@ -152,7 +152,7 @@ func (s *Server) tui(sess ssh.Session, u *store.User) {
 	}
 	app := tui.New(ctx, first)
 	defer app.Close()
-	opts := append(bm.MakeOptions(sess), tea.WithAltScreen())
+	opts := append(bm.MakeOptions(sess), tea.WithAltScreen(), tea.WithMouseCellMotion())
 	p := tea.NewProgram(app, opts...)
 	cctx, cancel := context.WithCancel(sess.Context())
 	defer cancel()

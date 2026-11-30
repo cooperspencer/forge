@@ -121,6 +121,7 @@ func (a *App) Close() {
 	if a.unsub != nil {
 		a.unsub()
 	}
+	a.ctx.St.Close()
 }
 
 func (a *App) top() Page { return a.stack[len(a.stack)-1] }
@@ -225,6 +226,8 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.toast = ""
 		}
 		return a, tea.Batch(a.forward(msg), tick())
+	case tea.MouseMsg:
+		return a, a.mouse(msg)
 	case tea.KeyMsg:
 		if msg.String() == "ctrl+c" {
 			return a, tea.Quit
@@ -275,6 +278,63 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return a, a.forward(msg)
 }
 
+// mouse handles clicks on the frame (breadcrumbs, key hints), turns the
+// wheel into ↑/↓ and hands other clicks to the page.
+func (a *App) mouse(m tea.MouseMsg) tea.Cmd {
+	st := a.ctx.St
+	switch {
+	case m.Action != tea.MouseActionPress:
+		return nil
+	case m.Button == tea.MouseButtonWheelUp || m.Button == tea.MouseButtonWheelDown:
+		if a.help {
+			return nil
+		}
+		k := tea.KeyMsg{Type: tea.KeyDown}
+		if m.Button == tea.MouseButtonWheelUp {
+			k.Type = tea.KeyUp
+		}
+		_, cmd := a.Update(k)
+		return cmd
+	case !isClick(m):
+		return nil
+	}
+	if !a.reauth() {
+		return tea.Quit
+	}
+	if a.help {
+		a.help = false
+		return nil
+	}
+	for _, key := range st.frameKeys {
+		if st.Hit("key:"+key, m) {
+			k, _ := keyMsg(key)
+			_, cmd := a.Update(k)
+			return cmd
+		}
+	}
+	if st.Hit("home", m) {
+		return a.popTo(0)
+	}
+	for i := range a.stack[:len(a.stack)-1] {
+		if st.Hit(fmt.Sprintf("crumb:%d", i), m) {
+			return a.popTo(i)
+		}
+	}
+	return a.forward(m)
+}
+
+// popTo closes the pages above stack[i] (a click on its breadcrumb).
+func (a *App) popTo(i int) tea.Cmd {
+	if i >= len(a.stack)-1 {
+		return nil
+	}
+	for _, p := range a.stack[i+1:] {
+		closePage(p)
+	}
+	a.stack = a.stack[:i+1]
+	return a.forward(refreshMsg{"pop"})
+}
+
 func (a *App) forward(msg tea.Msg) tea.Cmd {
 	p, cmd := a.top().Update(msg)
 	a.stack[len(a.stack)-1] = p
@@ -286,17 +346,22 @@ func (a *App) View() string {
 		return "loading…"
 	}
 	st := a.ctx.St
-	// header: brand › crumbs ……… user
+	st.frame()
+	// header: brand › crumbs ……… user; a click on a crumb goes back to it
 	var crumbs []string
-	for _, p := range a.stack {
+	for i, p := range a.stack {
 		if t := p.Title(); t != "" {
-			crumbs = append(crumbs, t)
+			c := st.Crumb.Render(t)
+			if i < len(a.stack)-1 {
+				c = st.Zone(fmt.Sprintf("crumb:%d", i), c)
+			}
+			crumbs = append(crumbs, c)
 		}
 	}
 	if len(crumbs) > 3 {
-		crumbs = append([]string{"…"}, crumbs[len(crumbs)-3:]...)
+		crumbs = append([]string{st.Crumb.Render("…")}, crumbs[len(crumbs)-3:]...)
 	}
-	left := st.Brand.Render(a.ctx.F.Cfg.Name) + " " + st.Crumb.Render(strings.Join(crumbs, st.CrumbSep.Render(" › ")))
+	left := st.Zone("home", st.Brand.Render(a.ctx.F.Cfg.Name)) + " " + strings.Join(crumbs, st.CrumbSep.Render(" › "))
 	who := "anonymous"
 	if a.ctx.User != nil {
 		who = a.ctx.User.Name
@@ -341,13 +406,13 @@ func (a *App) View() string {
 		}
 		var parts []string
 		for _, k := range keys {
-			parts = append(parts, st.Key.Render(k.Key)+" "+st.KeyDesc.Render(k.Desc))
+			parts = append(parts, st.KeyZone(k.Key, st.Key.Render(k.Key)+" "+st.KeyDesc.Render(k.Desc)))
 		}
 		foot = strings.Join(parts, st.Faint.Render(" · "))
 	}
 	foot = ansi.Truncate(foot, a.w-2, "…")
 	footer := st.Faint.Render(strings.Repeat("─", a.w)) + "\n" + st.Footer.Render(foot)
-	return header + "\n" + body + "\n" + footer
+	return st.scan(header + "\n" + body + "\n" + footer)
 }
 
 func (a *App) helpView(w, h int) string {
@@ -399,6 +464,17 @@ func (t *Tabs) Update(msg tea.KeyMsg) bool {
 	return true
 }
 
+// Click switches to the tab under the mouse, reporting whether it hit one.
+func (t *Tabs) Click(st *Styles, m tea.MouseMsg) bool {
+	for i := range t.Names {
+		if st.Hit(fmt.Sprintf("tab:%d", i), m) {
+			t.Active = i
+			return true
+		}
+	}
+	return false
+}
+
 func (t *Tabs) View(st *Styles, w int) string {
 	render := func(numbers bool) []string {
 		var parts []string
@@ -408,9 +484,9 @@ func (t *Tabs) View(st *Styles, w int) string {
 				label = fmt.Sprintf("%d %s", (i+1)%10, n)
 			}
 			if i == t.Active {
-				parts = append(parts, st.TabActive.Render(label))
+				parts = append(parts, st.Zone(fmt.Sprintf("tab:%d", i), st.TabActive.Render(label)))
 			} else {
-				parts = append(parts, st.Tab.Render(label))
+				parts = append(parts, st.Zone(fmt.Sprintf("tab:%d", i), st.Tab.Render(label)))
 			}
 		}
 		return parts

@@ -69,6 +69,10 @@ ssh -p 23231 localhost runner create builder-1                # prints a token (
 | `esc` | clear filter / go back · `H` home · `q` back/quit |
 | `r` | refresh · `?` help for the current screen |
 
+The mouse works too: click a tab, a row (click it again to open it), a breadcrumb to go back, a form
+field, or any key hint in the footer to run it; the wheel scrolls. Hold `shift` while dragging to
+select text in your terminal.
+
 Screens and their main actions:
 
 - **Home** — Repositories (`n` new, `m` new mirror), Search (code in all repositories, `S` from anywhere), Activity (your contribution graph of the last year above the feed; `ssh host activity [user]` prints anyone's, `GET /api/v1/users/{name}/heatmap` returns it as JSON), Packages, Inbox (`m` mark read), Orgs (members, org-wide CI secrets), Account (SSH keys, API tokens, `s` CI secrets for all your repos, `e` profile, `R` rename), and for admins Runners (`L` labels, `e` enable/disable) and Users (`R` rename).

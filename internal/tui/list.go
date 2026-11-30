@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/textinput"
@@ -46,7 +47,7 @@ type List struct {
 }
 
 func NewList(st *Styles, cols ...Column) *List {
-	ti := textinput.New()
+	ti := st.TextInput()
 	ti.Prompt = "/"
 	ti.Placeholder = "filter…"
 	return &List{st: st, cols: cols, filter: ti, focused: true, Empty: "Nothing here yet."}
@@ -203,6 +204,17 @@ func (l *List) Update(msg tea.Msg) (bool, tea.Cmd) {
 	return true, nil
 }
 
+// RowAt returns the index (into the visible rows) of the row under the
+// mouse, or -1.
+func (l *List) RowAt(m tea.MouseMsg) int {
+	for i := l.offset; i < len(l.visible) && i < l.offset+l.bodyHeight(); i++ {
+		if l.st.Hit(fmt.Sprintf("row:%d", i), m) {
+			return i
+		}
+	}
+	return -1
+}
+
 // hidden reports whether column i is dropped at the current width.
 func (l *List) hidden(i int) bool { return l.cols[i].HideBelow > 0 && l.w < l.cols[i].HideBelow }
 
@@ -288,7 +300,7 @@ func (l *List) View() string {
 				line = l.st.SelectedBlur.Render(plain)
 			}
 		}
-		b.WriteString(line)
+		b.WriteString(l.st.Zone(fmt.Sprintf("row:%d", i), line))
 		if i < l.offset+bh-1 && i < len(l.visible)-1 {
 			b.WriteByte('\n')
 		}

@@ -40,7 +40,7 @@ type searchDoneMsg struct {
 const searchHelp = `"exact phrase"  /regex/  path:*.go  path:docs/  repo:name  owner:acme  case:yes  fork:yes`
 
 func newSearchPane(ctx *Ctx, scope *store.Repo, autofocus bool) *searchPane {
-	ti := textinput.New()
+	ti := ctx.St.TextInput()
 	ti.Prompt = ""
 	ti.CharLimit = 300
 	ti.Placeholder = "search code, e.g. ListenAndServe path:*.go"
@@ -116,6 +116,23 @@ func (p *searchPane) Update(msg tea.Msg) (tea.Cmd, bool) {
 			p.focusList()
 		}
 		return nil, true
+	case tea.MouseMsg:
+		// click the box to type; click a match to select it, again to open it
+		if !isClick(msg) {
+			return nil, false
+		}
+		if p.ctx.St.Hit("search:input", msg) {
+			return p.focusInput(), true
+		}
+		if i := p.list.RowAt(msg); i >= 0 {
+			if p.typing || i != p.list.Cursor() {
+				p.focusList()
+				p.list.SetCursor(i)
+				return nil, true
+			}
+			return p.Update(tea.KeyMsg{Type: tea.KeyEnter})
+		}
+		return nil, false
 	case tea.KeyMsg:
 		k := msg.String()
 		if p.typing {
@@ -220,7 +237,7 @@ func (p *searchPane) View() string {
 	if !p.typing && p.input.Value() == "" {
 		label += st.Faint.Render("   press / to type a query")
 	}
-	in := box.Width(min(p.w-2, 100)).Render(p.input.View())
+	in := st.Zone("search:input", box.Width(min(p.w-2, 100)).Render(p.input.View()))
 	var status string
 	switch {
 	case p.err != "":

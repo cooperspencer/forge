@@ -237,6 +237,26 @@ func (p *RunPage) Update(msg tea.Msg) (Page, tea.Cmd) {
 			p.loadJobs()
 		}
 		return p, nil
+	case tea.MouseMsg:
+		// a click on a job shows its log, a click in the log focuses it
+		if !isClick(msg) {
+			return p, nil
+		}
+		if i := p.jobs.RowAt(msg); i >= 0 {
+			p.focusLog = false
+			p.jobs.Focus(true)
+			prev := p.jobID
+			p.jobs.SetCursor(i)
+			if j := p.selectedJob(); j != nil && j.ID != prev {
+				return p, p.subscribe()
+			}
+			return p, nil
+		}
+		if p.ctx.St.Hit("runlog", msg) {
+			p.focusLog = true
+			p.jobs.Focus(false)
+		}
+		return p, nil
 	case tea.KeyMsg:
 		switch msg.String() {
 		case "tab", "enter":
@@ -351,7 +371,7 @@ func (p *RunPage) View() string {
 	}
 	head += "\n" + st.StageGraph(p.all, p.w)
 	head += "\n" + st.Faint.Render(strings.Repeat("─", p.w))
-	jobsBox, logBox := p.jobs.View(), p.log.View()
+	jobsBox, logBox := p.jobs.View(), p.ctx.St.Zone("runlog", p.log.View())
 	if p.side {
 		sep := strings.TrimSuffix(strings.Repeat(" "+st.Faint.Render("│")+" \n", p.log.Height+1), "\n")
 		jcol := lipgloss.JoinVertical(lipgloss.Left, st.Subtle.Render(" Jobs"), jobsBox)

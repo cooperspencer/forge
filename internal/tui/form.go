@@ -1,12 +1,14 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/mattn/go-runewidth"
 )
 
 // Field is one input of a Form.
@@ -51,7 +53,7 @@ func NewForm(ctx *Ctx, title string, fields []*Field, submit func(map[string]str
 		if fl.Checkbox {
 			fl.checked = fl.Value == "true"
 		} else if fl.Multiline {
-			ta := textarea.New()
+			ta := f.ctx.St.TextArea()
 			ta.SetValue(fl.Value)
 			ta.Placeholder = fl.Placeholder
 			ta.ShowLineNumbers = false
@@ -59,7 +61,7 @@ func NewForm(ctx *Ctx, title string, fields []*Field, submit func(map[string]str
 			ta.Prompt = ""
 			fl.ta = ta
 		} else if fl.Options == nil {
-			ti := textinput.New()
+			ti := f.ctx.St.TextInput()
 			ti.SetValue(fl.Value)
 			ti.Placeholder = fl.Placeholder
 			ti.Prompt = ""
@@ -167,6 +169,8 @@ func (f *FormPage) Update(msg tea.Msg) (Page, tea.Cmd) {
 	case formErrMsg:
 		f.err = msg.err.Error()
 		return f, nil
+	case tea.MouseMsg:
+		return f, f.click(msg)
 	case tea.KeyMsg:
 		cur := f.fields[f.focus]
 		switch msg.String() {
@@ -224,6 +228,51 @@ func (f *FormPage) Update(msg tea.Msg) (Page, tea.Cmd) {
 		return f, cmd
 	}
 	return f, nil
+}
+
+// click focuses the field under the mouse: a choice selects the option
+// clicked, a checkbox toggles and a single-line text field puts the cursor
+// where it was clicked.
+func (f *FormPage) click(m tea.MouseMsg) tea.Cmd {
+	if !isClick(m) {
+		return nil
+	}
+	st := f.ctx.St
+	for i, fl := range f.fields {
+		for j := range fl.Options {
+			if st.Hit(fmt.Sprintf("opt:%d:%d", i, j), m) {
+				f.focus, fl.opt = i, j
+				f.changed(fl)
+				return f.focusCmd()
+			}
+		}
+		x, _, ok := st.HitPos(fmt.Sprintf("field:%d", i), m)
+		if !ok {
+			continue
+		}
+		f.focus = i
+		cmd := f.focusCmd()
+		switch {
+		case fl.Checkbox:
+			fl.checked = !fl.checked
+			f.changed(fl)
+		case !fl.Multiline && fl.Options == nil && fl.ti.EchoMode == textinput.EchoNormal:
+			// the box has a border and one column of padding; a value
+			// wider than the box is scrolled, so the column is only exact
+			// when it fits
+			if v := []rune(fl.ti.Value()); len(v) < fl.ti.Width {
+				col := max(0, x-2)
+				n := 0
+				for n < len(v) && col > 0 {
+					col -= runewidth.RuneWidth(v[n])
+					n++
+				}
+				fl.ti.SetCursor(n)
+			}
+		}
+		return cmd
+	}
+	return nil
 }
 
 func (f *FormPage) changed(fl *Field) {
@@ -287,21 +336,22 @@ func (f *FormPage) View() string {
 			if i == f.focus {
 				text += st.Faint.Render("   space to toggle")
 			}
-			b.WriteString(box.Render(mark + " " + text))
+			b.WriteString(st.Zone(fmt.Sprintf("field:%d", i), box.Render(mark+" "+text)))
 		case fl.Multiline:
-			b.WriteString(box.Render(fl.ta.View()))
+			b.WriteString(st.Zone(fmt.Sprintf("field:%d", i), box.Render(fl.ta.View())))
 		case fl.Options != nil:
 			var opts []string
 			for j, o := range fl.Options {
+				id := fmt.Sprintf("opt:%d:%d", i, j)
 				if j == fl.opt {
-					opts = append(opts, st.Selected.Render(" "+o+" "))
+					opts = append(opts, st.Zone(id, st.Selected.Render(" "+o+" ")))
 				} else {
-					opts = append(opts, st.Subtle.Render(" "+o+" "))
+					opts = append(opts, st.Zone(id, st.Subtle.Render(" "+o+" ")))
 				}
 			}
 			b.WriteString(box.Render(strings.Join(opts, " ")))
 		default:
-			b.WriteString(box.Render(fl.ti.View()))
+			b.WriteString(st.Zone(fmt.Sprintf("field:%d", i), box.Render(fl.ti.View())))
 		}
 		b.WriteString("\n")
 		if i == f.focus {
@@ -365,7 +415,8 @@ func (c *ConfirmPage) Update(msg tea.Msg) (Page, tea.Cmd) {
 func (c *ConfirmPage) View() string {
 	return lipgloss.NewStyle().Padding(2, 4).Render(
 		c.ctx.St.BoxFocus.Padding(1, 3).Render(c.ctx.St.Title.Render(c.question) + "\n\n" +
-			c.ctx.St.Key.Render("y") + c.ctx.St.KeyDesc.Render(" confirm   ") + c.ctx.St.Key.Render("n") + c.ctx.St.KeyDesc.Render(" cancel")))
+			c.ctx.St.KeyZone("y", c.ctx.St.Key.Render("y")+c.ctx.St.KeyDesc.Render(" confirm")) + "   " +
+			c.ctx.St.KeyZone("n", c.ctx.St.Key.Render("n")+c.ctx.St.KeyDesc.Render(" cancel"))))
 }
 
 // confirmName checks a "type the name to confirm" answer: the short name

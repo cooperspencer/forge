@@ -5,9 +5,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/charmbracelet/bubbles/cursor"
+	"github.com/charmbracelet/bubbles/textarea"
+	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/cooperspencer/forge/internal/heatmap"
 	"github.com/cooperspencer/forge/internal/store"
+	zone "github.com/lrstanley/bubblezone"
 )
 
 // Styles are built per session from that session's renderer so colour
@@ -15,6 +19,9 @@ import (
 type Styles struct {
 	r  *lipgloss.Renderer
 	hl *highlighter
+	// mouse zones of this session (see mouse.go)
+	z         *zone.Manager
+	frameKeys []string
 
 	App, Header, Brand, Crumb, CrumbSep, User                  lipgloss.Style
 	Footer, Key, KeyDesc, Status, Error                        lipgloss.Style
@@ -53,7 +60,7 @@ var (
 )
 
 func NewStyles(r *lipgloss.Renderer) *Styles {
-	s := &Styles{r: r, hl: newHighlighter(r)}
+	s := &Styles{r: r, hl: newHighlighter(r), z: newZones()}
 	ns := r.NewStyle
 	s.App = ns().Foreground(cText)
 	s.Header = ns().Padding(0, 1)
@@ -224,4 +231,45 @@ func trimRef(ref string) string {
 	ref = strings.TrimPrefix(ref, "refs/heads/")
 	ref = strings.TrimPrefix(ref, "refs/tags/")
 	return ref
+}
+
+// TextInput returns a text input drawn with the session's renderer. The
+// bubbles defaults use lipgloss's global renderer, which on the server sees
+// no terminal and strips every attribute: the cursor (reverse video) and
+// placeholder colour would never reach the user's terminal.
+func (s *Styles) TextInput() textinput.Model {
+	ns := s.r.NewStyle
+	ti := textinput.New()
+	ti.PromptStyle = ns().Foreground(cAccent)
+	ti.TextStyle = ns().Foreground(cText)
+	ti.PlaceholderStyle = ns().Foreground(cFaint)
+	ti.CompletionStyle = ns().Foreground(cFaint)
+	ti.Cursor.Style = ns().Foreground(cText)
+	ti.Cursor.TextStyle = ns().Foreground(cText)
+	// a steady cursor: blinking would repaint the screen over SSH twice a second
+	ti.Cursor.SetMode(cursor.CursorStatic)
+	return ti
+}
+
+// TextArea is TextInput for multi-line fields.
+func (s *Styles) TextArea() textarea.Model {
+	ns := s.r.NewStyle
+	ta := textarea.New()
+	focused := textarea.Style{
+		Base:             ns(),
+		CursorLine:       ns(),
+		CursorLineNumber: ns().Foreground(cSubtle),
+		EndOfBuffer:      ns().Foreground(cFaint),
+		LineNumber:       ns().Foreground(cFaint),
+		Placeholder:      ns().Foreground(cFaint),
+		Prompt:           ns().Foreground(cAccent),
+		Text:             ns().Foreground(cText),
+	}
+	blurred := focused
+	blurred.Text = ns().Foreground(cSubtle)
+	ta.FocusedStyle, ta.BlurredStyle = focused, blurred
+	ta.Cursor.Style = ns().Foreground(cText)
+	ta.Cursor.TextStyle = ns().Foreground(cText)
+	ta.Cursor.SetMode(cursor.CursorStatic)
+	return ta
 }

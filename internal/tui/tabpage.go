@@ -182,6 +182,30 @@ func (p *TabPage) Update(msg tea.Msg) (Page, tea.Cmd) {
 			p.reload()
 		}
 		return p, nil
+	case tea.MouseMsg:
+		if !isClick(msg) {
+			return p, nil
+		}
+		if p.t.Click(p.ctx.St, msg) {
+			p.SetSize(p.w, p.h)
+			p.reload()
+			return p, nil
+		}
+		if t.Custom != nil {
+			cmd, _ := t.Custom.Update(msg)
+			return p, cmd
+		}
+		if t.List != nil {
+			// a click selects a row; a click on the selected row opens it
+			if i := t.List.RowAt(msg); i >= 0 {
+				if i != t.List.Cursor() {
+					t.List.SetCursor(i)
+					return p, nil
+				}
+				return p.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			}
+		}
+		return p, nil
 	case tea.KeyMsg:
 		owned := false
 		if o, ok := t.Custom.(interface{ OwnsKey(string) bool }); ok {
