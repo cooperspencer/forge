@@ -290,3 +290,72 @@ func TestJobTokenPackages(t *testing.T) {
 		t.Errorf("fork PR job pushed a package: %d", code)
 	}
 }
+
+// TestRunnerLabels: labels an admin gives a runner survive it reconnecting
+// with its own labels, and jobs are matched against both.
+func TestRunnerLabels(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	f := e.f
+	repo, _ := f.CreateRepo(ctx, e.admin, "admin", "app", "", false)
+	tok, err := f.Store.CreateRunner(ctx, "r", []string{"gpu", " gpu ", ""})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Store.CreateRunner(ctx, "bad", []string{"a,b"}); err == nil {
+		t.Error("label with a comma accepted")
+	}
+	rn, _ := f.Store.RunnerByToken(ctx, tok)
+	if strings.Join(rn.Extra, ",") != "gpu" || len(rn.Reported) != 0 {
+		t.Fatalf("after create: reported %v extra %v", rn.Reported, rn.Extra)
+	}
+
+	// the runner connects with its own labels: the admin's stay
+	f.Store.RunnerSeen(ctx, rn.ID, "v1", []string{"docker", "linux"})
+	rn, _ = f.Store.RunnerByName(ctx, "r")
+	if got := strings.Join(rn.Labels, ","); got != "docker,linux,gpu" {
+		t.Fatalf("labels after reconnect: %s", got)
+	}
+
+	// a job needing a label only the admin gave is claimed over the runner API
+	spec, _ := json.Marshal(ci.JobSpec{Key: "j", Name: "j", Image: "x"})
+	if _, err := f.Store.CreateRun(ctx, &store.Run{RepoID: repo.ID, Pipeline: "p", Trigger: "push", Ref: "refs/heads/main", SHA: "abc"}, e.admin.ID,
+		[]store.NewJob{{Key: "j", Name: "j", Spec: string(spec), Labels: []string{"docker", "gpu"}}}); err != nil {
+		t.Fatal(err)
+	}
+	claim := func() int {
+		b, _ := json.Marshal(map[string]any{"labels": []string{"docker", "linux"}, "version": "v1"})
+		req, _ := http.NewRequest("POST", e.srv.URL+"/api/v1/runner/claim", bytes.NewReader(b))
+		req.Header.Set("Authorization", "Bearer "+tok)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	// without the label the job waits
+	var out map[string]any
+	if code := e.api("PATCH", "/api/v1/runners/r", map[string]any{"labels": []string{}}, &out); code != 200 {
+		t.Fatalf("PATCH runner: %d", code)
+	}
+	if code := claim(); code != 204 {
+		t.Errorf("claimed a gpu job without the gpu label: %d", code)
+	}
+	if code := e.api("PATCH", "/api/v1/runners/r", map[string]any{"labels": []string{"gpu"}}, &out); code != 200 {
+		t.Fatalf("PATCH runner: %d", code)
+	}
+	if fmt.Sprint(out["labels"]) != "[docker linux gpu]" || fmt.Sprint(out["extra_labels"]) != "[gpu]" {
+		t.Errorf("PATCH response: %v", out)
+	}
+	if code := claim(); code != 200 {
+		t.Errorf("gpu job not claimed after adding the label: %d", code)
+	}
+	if code := e.api("PATCH", "/api/v1/runners/nope", map[string]any{"labels": []string{"x"}}, nil); code != 404 {
+		t.Errorf("PATCH unknown runner: %d", code)
+	}
+	if code := e.api("PATCH", "/api/v1/runners/r", map[string]any{"labels": []string{"a b"}}, nil); code != 400 {
+		t.Errorf("PATCH invalid label: %d", code)
+	}
+}

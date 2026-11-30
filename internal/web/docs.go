@@ -160,6 +160,9 @@ without them and always set X-Total-Count. All bodies are JSON. Errors are {"err
     never returned. A repository secret overrides an owner secret of the same name.
     GET    /api/v1/runners                      (site admin)
     POST   /api/v1/runners                      {name, labels} -> {token} (site admin)
+    PATCH  /api/v1/runners/{name}               {labels?, enabled?} (site admin) labels replace the
+                                                ones set on the server (extra_labels); the runner's
+                                                own (reported_labels) are kept
 
 ## Packages
 Container images are served by the OCI distribution API at /v2/ (docker

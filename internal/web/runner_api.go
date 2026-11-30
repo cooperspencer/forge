@@ -62,8 +62,9 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request, rn *store.Runner)
 	}
 	labels := req.Labels
 	if labels == nil {
-		labels = rn.Labels
+		labels = rn.Reported
 	}
+	labels = store.MergeLabels(labels, rn.Extra) // plus the ones an admin gave it
 	s.F.Store.RunnerSeen(r.Context(), rn.ID, req.Version, req.Labels)
 	if !rn.Enabled {
 		w.WriteHeader(http.StatusNoContent)

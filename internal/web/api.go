@@ -265,6 +265,7 @@ func (s *Server) apiRoutes(mux *http.ServeMux) {
 
 	h("GET /api/v1/runners", "site-admin", s.listRunners)
 	h("POST /api/v1/runners", "site-admin", s.createRunner)
+	h("PATCH /api/v1/runners/{name}", "site-admin", s.editRunner)
 	h("GET /api/v1/notifications", "issues:read", s.listNotifications)
 }
 
@@ -1612,10 +1613,54 @@ func (s *Server) listRunners(w http.ResponseWriter, r *http.Request, u *store.Us
 	}
 	out := []map[string]any{}
 	for _, rn := range rs {
-		out = append(out, map[string]any{"name": rn.Name, "labels": rn.Labels, "enabled": rn.Enabled, "online": rn.Online(),
-			"version": rn.Version, "last_seen": optTime(rn.LastSeen)})
+		out = append(out, runnerJSON(rn))
 	}
 	writeJSON(w, 200, out)
+	return nil
+}
+
+func runnerJSON(rn *store.Runner) map[string]any {
+	nz := func(l []string) []string {
+		if l == nil {
+			return []string{}
+		}
+		return l
+	}
+	return map[string]any{"name": rn.Name, "labels": nz(rn.Labels), "reported_labels": nz(rn.Reported), "extra_labels": nz(rn.Extra),
+		"enabled": rn.Enabled, "online": rn.Online(), "version": rn.Version, "last_seen": optTime(rn.LastSeen)}
+}
+
+// editRunner changes the labels an admin gives a runner (extra_labels) and
+// whether it gets jobs.
+func (s *Server) editRunner(w http.ResponseWriter, r *http.Request, u *store.User) error {
+	if u == nil || !u.SiteAdmin() {
+		return forge.ErrForbidden
+	}
+	var req struct {
+		Labels  *[]string `json:"labels"`
+		Enabled *bool     `json:"enabled"`
+	}
+	if err := decode(r, &req); err != nil {
+		return err
+	}
+	rn, err := s.F.Store.RunnerByName(r.Context(), r.PathValue("name"))
+	if err != nil {
+		return err
+	}
+	if req.Labels != nil {
+		if err := s.F.Store.SetRunnerLabels(r.Context(), rn.ID, *req.Labels); err != nil {
+			return err
+		}
+	}
+	if req.Enabled != nil {
+		if err := s.F.Store.SetRunnerEnabled(r.Context(), rn.ID, *req.Enabled); err != nil {
+			return err
+		}
+	}
+	if rn, err = s.F.Store.RunnerByName(r.Context(), rn.Name); err != nil {
+		return err
+	}
+	writeJSON(w, 200, runnerJSON(rn))
 	return nil
 }
 

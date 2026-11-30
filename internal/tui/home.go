@@ -498,17 +498,15 @@ func runnersTab(ctx *Ctx) *Tab {
 		}
 		return rows
 	}
-	t.Keys = []Key{{"n", "register runner"}, {"e", "enable/disable"}, {"d", "delete"}}
+	t.Keys = []Key{{"n", "register runner"}, {"l", "labels"}, {"e", "enable/disable"}, {"d", "delete"}}
 	t.Handle = func(k string, row *Row) (tea.Cmd, bool) {
 		switch k {
 		case "n":
 			return push(NewForm(ctx, "Register runner", []*Field{{Label: "Name", Placeholder: "builder-1"}, {Label: "Labels", Placeholder: "docker,linux,amd64", Hint: "comma separated"}},
 				func(v map[string]string) (tea.Cmd, error) {
-					var labels []string
-					for _, l := range strings.Split(v["Labels"], ",") {
-						if l = strings.TrimSpace(l); l != "" {
-							labels = append(labels, l)
-						}
+					labels, err := store.ParseLabels(v["Labels"])
+					if err != nil {
+						return nil, err
 					}
 					tok, err := f.Store.CreateRunner(c, v["Name"], labels)
 					if err != nil {
@@ -519,6 +517,26 @@ func runnersTab(ctx *Ctx) *Tab {
 						"\n\n" + st.Subtle.Render("The token is shown only once.")
 					return replace(NewTextPage(ctx, "Runner token", body)), nil
 				})), true
+		case "l":
+			if row != nil {
+				r := row.Data.(*store.Runner)
+				from := "-"
+				if len(r.Reported) > 0 {
+					from = strings.Join(r.Reported, ",")
+				}
+				return push(NewForm(ctx, "Labels of "+r.Name, []*Field{{Label: "Labels", Value: strings.Join(r.Extra, ","), Placeholder: "gpu,big",
+					Hint: "comma separated, added to the runner's own: " + from}},
+					func(v map[string]string) (tea.Cmd, error) {
+						labels, err := store.ParseLabels(v["Labels"])
+						if err != nil {
+							return nil, err
+						}
+						if err := f.Store.SetRunnerLabels(c, r.ID, labels); err != nil {
+							return nil, err
+						}
+						return tea.Sequence(pop, toast("labels saved")), nil
+					})), true
+			}
 		case "e":
 			if row != nil {
 				r := row.Data.(*store.Runner)

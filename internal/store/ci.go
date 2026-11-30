@@ -134,27 +134,68 @@ func (s *Store) scanSecrets(ctx context.Context, q string, args ...any) ([]Secre
 // ------------------------------------------------------------------ runners
 
 type Runner struct {
-	ID        int64
-	Name      string
-	Labels    []string
-	Enabled   bool
-	LastSeen  time.Time
-	Version   string
-	CreatedAt time.Time
+	ID   int64
+	Name string
+	// Labels is what jobs are matched against: Reported plus Extra.
+	Labels []string
+	// Reported are the labels the runner sends when it connects (executor,
+	// OS, architecture and its --labels); Extra are set on the server by an
+	// admin (runner create, runner labels) and survive reconnects.
+	Reported, Extra []string
+	Enabled         bool
+	LastSeen        time.Time
+	Version         string
+	CreatedAt       time.Time
 }
 
 func (r *Runner) Online() bool { return time.Since(r.LastSeen) < 30*time.Second }
 
-const runnerCols = `id, name, labels, enabled, last_seen, version, created_at`
+// MergeLabels returns a's labels followed by b's that a lacks.
+func MergeLabels(a, b []string) []string {
+	seen := map[string]bool{}
+	var out []string
+	for _, l := range append(append([]string{}, a...), b...) {
+		if !seen[l] {
+			seen[l] = true
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// CleanLabels trims labels, drops empty and duplicate ones and checks each
+// is a single word (no commas or spaces: they are stored comma separated).
+func CleanLabels(labels []string) ([]string, error) {
+	var out []string
+	for _, l := range labels {
+		l = strings.TrimSpace(l)
+		if l == "" {
+			continue
+		}
+		if strings.ContainsAny(l, ", \t\n") {
+			return nil, fmt.Errorf("invalid label %q: no spaces or commas", l)
+		}
+		out = append(out, l)
+	}
+	return MergeLabels(out, nil), nil
+}
+
+// ParseLabels splits a comma-separated label list (see CleanLabels).
+func ParseLabels(s string) ([]string, error) {
+	return CleanLabels(strings.Split(s, ","))
+}
+
+const runnerCols = `id, name, labels, extra_labels, enabled, last_seen, version, created_at`
 
 func scanRunner(sc interface{ Scan(...any) error }) (*Runner, error) {
 	var r Runner
-	var labels string
+	var labels, extra string
 	var ls, c int64
-	if err := sc.Scan(&r.ID, &r.Name, &labels, &r.Enabled, &ls, &r.Version, &c); err != nil {
+	if err := sc.Scan(&r.ID, &r.Name, &labels, &extra, &r.Enabled, &ls, &r.Version, &c); err != nil {
 		return nil, notFound(err)
 	}
-	r.Labels = splitList(labels)
+	r.Reported, r.Extra = splitList(labels), splitList(extra)
+	r.Labels = MergeLabels(r.Reported, r.Extra)
 	r.LastSeen, r.CreatedAt = time.Unix(ls, 0), time.Unix(c, 0)
 	return &r, nil
 }
@@ -171,8 +212,12 @@ func (s *Store) CreateRunner(ctx context.Context, name string, labels []string) 
 	if err := ValidName(name); err != nil {
 		return "", err
 	}
+	labels, err := CleanLabels(labels)
+	if err != nil {
+		return "", err
+	}
 	tok, hash := RandomToken("fgr_")
-	_, err := s.db.ExecContext(ctx, `INSERT INTO runners(name,token_hash,labels,created_at) VALUES (?,?,?,?)`, name, hash, strings.Join(labels, ","), now())
+	_, err = s.db.ExecContext(ctx, `INSERT INTO runners(name,token_hash,extra_labels,created_at) VALUES (?,?,?,?)`, name, hash, strings.Join(labels, ","), now())
 	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
 		return "", fmt.Errorf("runner %q already exists", name)
 	}
@@ -196,6 +241,10 @@ func (s *Store) Runners(ctx context.Context) ([]*Runner, error) {
 	return out, rows.Err()
 }
 
+func (s *Store) RunnerByName(ctx context.Context, name string) (*Runner, error) {
+	return scanRunner(s.db.QueryRowContext(ctx, `SELECT `+runnerCols+` FROM runners WHERE name=?`, name))
+}
+
 func (s *Store) RunnerByToken(ctx context.Context, token string) (*Runner, error) {
 	return scanRunner(s.db.QueryRowContext(ctx, `SELECT `+runnerCols+` FROM runners WHERE token_hash=?`, HashToken(token)))
 }
@@ -206,6 +255,23 @@ func (s *Store) RunnerSeen(ctx context.Context, id int64, version string, labels
 		return
 	}
 	s.db.ExecContext(ctx, `UPDATE runners SET last_seen=? WHERE id=?`, now(), id)
+}
+
+// SetRunnerLabels replaces the labels an admin gave a runner (Extra). The
+// ones the runner reports itself are kept: change those with its --labels.
+func (s *Store) SetRunnerLabels(ctx context.Context, id int64, labels []string) error {
+	labels, err := CleanLabels(labels)
+	if err != nil {
+		return err
+	}
+	res, err := s.db.ExecContext(ctx, `UPDATE runners SET extra_labels=? WHERE id=?`, strings.Join(labels, ","), id)
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 0 {
+		return ErrNotFound
+	}
+	return nil
 }
 
 func (s *Store) SetRunnerEnabled(ctx context.Context, id int64, on bool) error {

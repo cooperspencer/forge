@@ -16,6 +16,7 @@ type runnerCmds struct {
 	Rm      runnerNameCmd   `cmd:"" help:"Delete a runner (admin)."`
 	Disable runnerToggleCmd `cmd:"" help:"Stop assigning jobs to a runner (admin)."`
 	Enable  runnerToggleCmd `cmd:"" help:"Resume assigning jobs to a runner (admin)."`
+	Labels  runnerLabelsCmd `cmd:"" help:"Show or change the labels an admin gives a runner (admin)."`
 }
 
 type userCmds struct {
@@ -100,16 +101,7 @@ func (x *runnerCreateCmd) Run(c *CLI) error {
 }
 
 func (c *CLI) runnerByName(name string) (*store.Runner, error) {
-	rs, err := c.F.Store.Runners(c.Ctx)
-	if err != nil {
-		return nil, err
-	}
-	for _, r := range rs {
-		if r.Name == name {
-			return r, nil
-		}
-	}
-	return nil, store.ErrNotFound
+	return c.F.Store.RunnerByName(c.Ctx, name)
 }
 
 type runnerNameCmd struct {
@@ -125,6 +117,74 @@ func (x *runnerNameCmd) Run(c *CLI) error {
 		return err
 	}
 	return c.F.Store.DeleteRunner(c.Ctx, r.ID)
+}
+
+type runnerLabelsCmd struct {
+	Name   string `arg:""`
+	Labels string `arg:"" optional:"" help:"Comma-separated labels replacing the current ones."`
+	Add    string `help:"Comma-separated labels to add."`
+	Rm     string `name:"rm" help:"Comma-separated labels to remove."`
+	Clear  bool   `help:"Remove all labels given on the server."`
+}
+
+func (x *runnerLabelsCmd) Run(c *CLI) error {
+	if err := c.admin(); err != nil {
+		return err
+	}
+	r, err := c.runnerByName(x.Name)
+	if err != nil {
+		return err
+	}
+	if x.Labels != "" || x.Add != "" || x.Rm != "" || x.Clear {
+		if x.Labels != "" && x.Clear {
+			return fmt.Errorf("give labels or --clear, not both")
+		}
+		extra := r.Extra
+		if x.Clear {
+			extra = nil
+		}
+		if x.Labels != "" {
+			if extra, err = store.ParseLabels(x.Labels); err != nil {
+				return err
+			}
+		}
+		add, err := store.ParseLabels(x.Add)
+		if err != nil {
+			return err
+		}
+		rm, err := store.ParseLabels(x.Rm)
+		if err != nil {
+			return err
+		}
+		drop := map[string]bool{}
+		for _, l := range rm {
+			drop[l] = true
+		}
+		var next []string
+		for _, l := range store.MergeLabels(extra, add) {
+			if !drop[l] {
+				next = append(next, l)
+			}
+		}
+		if err := c.F.Store.SetRunnerLabels(c.Ctx, r.ID, next); err != nil {
+			return err
+		}
+		if r, err = c.runnerByName(x.Name); err != nil {
+			return err
+		}
+	}
+	w := c.table()
+	fmt.Fprintf(w, "labels\t%s\n", orNone(r.Labels))
+	fmt.Fprintf(w, "  from the runner\t%s\n", orNone(r.Reported))
+	fmt.Fprintf(w, "  set on the server\t%s\n", orNone(r.Extra))
+	return w.Flush()
+}
+
+func orNone(l []string) string {
+	if len(l) == 0 {
+		return "-"
+	}
+	return strings.Join(l, ",")
 }
 
 type runnerToggleCmd struct {

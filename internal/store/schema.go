@@ -386,4 +386,12 @@ CREATE TABLE pr_revisions (
 	`
 CREATE INDEX events_actor ON events(actor_id, created_at);
 `,
+	// 11: labels an admin gives a runner on the server (runner create,
+	// runner labels), kept apart from the ones the runner reports when it
+	// connects so a reconnect no longer wipes them. A runner that never
+	// connected still holds its create labels in labels: move them.
+	`
+ALTER TABLE runners ADD COLUMN extra_labels TEXT NOT NULL DEFAULT '';
+UPDATE runners SET extra_labels = labels, labels = '' WHERE last_seen = 0;
+`,
 }

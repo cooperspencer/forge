@@ -145,6 +145,18 @@ func TestSSH(t *testing.T) {
 	if out, _ := runCmd("runner create builder docker,linux"); !strings.Contains(out, "fgr_") {
 		t.Errorf("runner create: %s", out)
 	}
+	if out, err := runCmd("runner labels builder --add gpu --rm linux"); err != nil || !strings.Contains(out, "docker,gpu") {
+		t.Errorf("runner labels --add/--rm: %v %s", err, out)
+	}
+	if out, err := runCmd("runner labels builder big"); err != nil || !strings.Contains(out, "big") || strings.Contains(out, "gpu") {
+		t.Errorf("runner labels set: %v %s", err, out)
+	}
+	if out, err := runCmd("runner labels builder --clear"); err != nil || strings.Contains(out, "big") {
+		t.Errorf("runner labels --clear: %v %s", err, out)
+	}
+	if out, err := runCmd(`runner labels builder "a b"`); err == nil {
+		t.Errorf("label with a space accepted: %s", out)
+	}
 	if out, err := runCmd("nope"); err == nil || !strings.Contains(out, "unknown command") {
 		t.Errorf("unknown command: %v %s", err, out)
 	}
