@@ -498,7 +498,7 @@ func runnersTab(ctx *Ctx) *Tab {
 		}
 		return rows
 	}
-	t.Keys = []Key{{"n", "register runner"}, {"l", "labels"}, {"e", "enable/disable"}, {"d", "delete"}}
+	t.Keys = []Key{{"n", "register runner"}, {"L", "labels"}, {"e", "enable/disable"}, {"d", "delete"}}
 	t.Handle = func(k string, row *Row) (tea.Cmd, bool) {
 		switch k {
 		case "n":
@@ -517,7 +517,7 @@ func runnersTab(ctx *Ctx) *Tab {
 						"\n\n" + st.Subtle.Render("The token is shown only once.")
 					return replace(NewTextPage(ctx, "Runner token", body)), nil
 				})), true
-		case "l":
+		case "L":
 			if row != nil {
 				r := row.Data.(*store.Runner)
 				from := "-"
