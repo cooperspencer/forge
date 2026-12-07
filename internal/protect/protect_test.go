@@ -53,6 +53,35 @@ func TestRules(t *testing.T) {
 	if err := CheckPush(force, "write", Update{"z", "b", "refs/heads/main"}, ff); err == nil || !strings.Contains(err.Error(), "force") {
 		t.Errorf("force push: %v", err)
 	}
+
+	// Effective must normalize Checks (dedupe and collapse "*") across multiple matching rules.
+	wild := []Rule{
+		{Pattern: "main", Push: PushNone, Checks: []string{"lint", "ci"}},
+		{Pattern: "*", Push: PushWrite, Checks: []string{"ci", "*"}},
+	}
+	if eff, ok := Effective(wild, "main"); !ok || len(eff.Checks) != 1 || eff.Checks[0] != "*" {
+		t.Errorf("multi-rule wildcard checks: ok=%v checks=%v", ok, eff.Checks)
+	}
+	dedupe := []Rule{
+		{Pattern: "main", Checks: []string{"lint", "ci"}},
+		{Pattern: "*", Checks: []string{"ci", "test"}},
+	}
+	if eff, ok := Effective(dedupe, "main"); !ok || strings.Join(eff.Checks, ",") != "lint,ci,test" {
+		t.Errorf("multi-rule dedupe checks: ok=%v checks=%v", ok, eff.Checks)
+	}
+
+	// AllowDelete must still respect PushNone and PushAdmin.
+	delNone := []Rule{{Pattern: "main", Push: PushNone, AllowDelete: true}}
+	if err := CheckPush(delNone, PushAdmin, Update{"a", ZeroSHA, "refs/heads/main"}, ff); err == nil {
+		t.Error("AllowDelete bypassed PushNone")
+	}
+	delAdmin := []Rule{{Pattern: "release/*", Push: PushAdmin, AllowDelete: true}}
+	if err := CheckPush(delAdmin, PushWrite, Update{"a", ZeroSHA, "refs/heads/release/1"}, ff); err == nil {
+		t.Error("AllowDelete bypassed PushAdmin for non-admin writer")
+	}
+	if err := CheckPush(delAdmin, PushAdmin, Update{"a", ZeroSHA, "refs/heads/release/1"}, ff); err != nil {
+		t.Errorf("admin delete with PushAdmin+AllowDelete: %v", err)
+	}
 }
 
 func TestRunHook(t *testing.T) {

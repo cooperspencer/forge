@@ -53,19 +53,23 @@ func (r *Rule) Validate() error {
 	if r.Approvals < 0 || r.Approvals > 20 {
 		return fmt.Errorf("required approvals must be between 0 and 20")
 	}
+	r.Checks = normalizeChecks(r.Checks)
+	return nil
+}
+
+func normalizeChecks(in []string) []string {
 	var checks []string
 	seen := map[string]bool{}
-	for _, c := range r.Checks {
+	for _, c := range in {
 		if c = strings.TrimSpace(c); c != "" && !seen[c] {
 			seen[c] = true
 			checks = append(checks, c)
 		}
 	}
 	if seen["*"] {
-		checks = []string{"*"}
+		return []string{"*"}
 	}
-	r.Checks = checks
-	return nil
+	return checks
 }
 
 // Matches reports whether the rule covers branch.
@@ -135,7 +139,7 @@ func Effective(rules []Rule, branch string) (Rule, bool) {
 		out.Pattern += ", " + r.Pattern
 	}
 	if found {
-		out.Validate()
+		out.Checks = normalizeChecks(out.Checks)
 	}
 	return out, found
 }
@@ -160,6 +164,12 @@ func CheckPush(rules []Rule, access string, u Update, isAncestor func(old, new s
 	if u.New == ZeroSHA {
 		if !r.AllowDelete {
 			return fmt.Errorf("%s is protected and can't be deleted", branch)
+		}
+		switch {
+		case r.Push == PushNone:
+			return fmt.Errorf("%s is protected: changes must go through a pull request", branch)
+		case r.Push == PushAdmin && access != PushAdmin:
+			return fmt.Errorf("%s is protected: only repository admins may delete it", branch)
 		}
 		return nil
 	}

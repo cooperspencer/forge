@@ -616,6 +616,16 @@ func (f *Forge) Comment(ctx context.Context, actor *store.User, r *store.Repo, i
 		if actor.ID == i.AuthorID {
 			return fmt.Errorf("you cannot review your own pull request")
 		}
+		if f.Store.AccessLevel(ctx, actor, r) < store.AccessWrite {
+			return ErrForbidden
+		}
+		if i.PR != nil {
+			sha := i.PR.HeadSHA
+			if sha == "" {
+				sha, _ = f.Git(r).ResolveRef(ctx, fmt.Sprintf("refs/pull/%d/head", i.Number))
+			}
+			c.CommitSHA = sha
+		}
 	}
 	c.IssueID, c.AuthorID = i.ID, actor.ID
 	if err := f.Store.AddComment(ctx, c); err != nil {
@@ -695,27 +705,50 @@ func (f *Forge) PRStatus(ctx context.Context, r *store.Repo, i *store.Issue) (*P
 	}
 	st.Commits, _ = g.CommitsBetween(ctx, mb, head)
 	st.Files, _ = g.Diff(ctx, mb, head)
+	headSHA := i.PR.HeadSHA
 	if i.State == "open" {
 		baseSHA, _ := g.ResolveRef(ctx, baseRef)
-		headSHA, _ := g.ResolveRef(ctx, head)
+		if s, err := g.ResolveRef(ctx, head); err == nil && s != "" {
+			headSHA = s
+		}
 		st.Conflicts, err = g.MergeCheck(ctx, baseSHA, headSHA)
 		st.Mergeable = err == nil
 	}
 	comments, _ := f.Store.Comments(ctx, i.ID)
 	latest := map[string]string{}
+	seenAuthor := map[string]bool{}
 	var order []string
+	canReview := map[int64]bool{}
 	for _, c := range comments {
-		if c.Review == "approve" || c.Review == "changes" {
-			if _, ok := latest[c.Author]; !ok {
-				order = append(order, c.Author)
-			}
-			latest[c.Author] = c.Review
+		if c.Review != "approve" && c.Review != "changes" {
+			continue
 		}
+		ok, checked := canReview[c.AuthorID]
+		if !checked {
+			if u, err := f.Store.UserByID(ctx, c.AuthorID); err == nil {
+				ok = f.Store.AccessLevel(ctx, u, r) >= store.AccessWrite
+			}
+			canReview[c.AuthorID] = ok
+		}
+		if !ok {
+			continue
+		}
+		if !seenAuthor[c.Author] {
+			seenAuthor[c.Author] = true
+			order = append(order, c.Author)
+		}
+		if c.Review == "approve" && c.CommitSHA != "" && headSHA != "" && c.CommitSHA != headSHA {
+			// Approval was for an earlier commit; pushing new commits invalidates it.
+			delete(latest, c.Author)
+			continue
+		}
+		latest[c.Author] = c.Review
 	}
 	for _, u := range order {
-		if latest[u] == "approve" {
+		switch latest[u] {
+		case "approve":
 			st.Approvals = append(st.Approvals, u)
-		} else {
+		case "changes":
 			st.Changes = append(st.Changes, u)
 		}
 	}
@@ -752,10 +785,13 @@ func (f *Forge) MergePR(ctx context.Context, actor *store.User, r *store.Repo, i
 	if r.Mirror {
 		return "", f.ReadOnlyError(ctx, r)
 	}
-	if st, err := f.PRStatus(ctx, r, i); err == nil {
-		if b := f.MergeBlockers(ctx, actor, r, i, st); len(b) > 0 {
-			return "", fmt.Errorf("%s is protected: %s", i.PR.BaseBranch, strings.Join(b, "; "))
+	st, err := f.PRStatus(ctx, r, i)
+	if err != nil {
+		if _, protected := f.BranchRule(ctx, r, i.PR.BaseBranch); protected {
+			return "", fmt.Errorf("cannot verify branch protection for %s: %w", i.PR.BaseBranch, err)
 		}
+	} else if b := f.MergeBlockers(ctx, actor, r, i, st); len(b) > 0 {
+		return "", fmt.Errorf("%s is protected: %s", i.PR.BaseBranch, strings.Join(b, "; "))
 	}
 	if method == "" {
 		method = "merge"

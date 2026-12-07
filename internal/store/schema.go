@@ -398,4 +398,9 @@ UPDATE runners SET extra_labels = labels, labels = '' WHERE last_seen = 0;
 	`
 ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT '';
 `,
+	// 13: bind PR review approvals to the commit SHA that was reviewed, so
+	// pushing new commits invalidates stale approvals.
+	`
+ALTER TABLE comments ADD COLUMN commit_sha TEXT NOT NULL DEFAULT '';
+`,
 }

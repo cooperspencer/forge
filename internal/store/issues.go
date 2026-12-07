@@ -213,6 +213,7 @@ type Comment struct {
 	Review    string // '' | approve | changes | comment
 	Path      string
 	Line      int
+	CommitSHA string // PR head SHA at the time of a review
 	CreatedAt time.Time
 }
 
@@ -220,8 +221,8 @@ func (s *Store) AddComment(ctx context.Context, c *Comment) error {
 	if strings.TrimSpace(c.Body) == "" && c.Review == "" {
 		return fmt.Errorf("comment is empty")
 	}
-	res, err := s.db.ExecContext(ctx, `INSERT INTO comments(issue_id,author_id,body,review,path,line,created_at) VALUES (?,?,?,?,?,?,?)`,
-		c.IssueID, c.AuthorID, c.Body, c.Review, c.Path, c.Line, now())
+	res, err := s.db.ExecContext(ctx, `INSERT INTO comments(issue_id,author_id,body,review,path,line,commit_sha,created_at) VALUES (?,?,?,?,?,?,?,?)`,
+		c.IssueID, c.AuthorID, c.Body, c.Review, c.Path, c.Line, c.CommitSHA, now())
 	if err != nil {
 		return err
 	}
@@ -231,7 +232,7 @@ func (s *Store) AddComment(ctx context.Context, c *Comment) error {
 }
 
 func (s *Store) Comments(ctx context.Context, issueID int64) ([]Comment, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT c.id, c.issue_id, c.author_id, u.name, c.body, c.review, c.path, c.line, c.created_at
+	rows, err := s.db.QueryContext(ctx, `SELECT c.id, c.issue_id, c.author_id, u.name, c.body, c.review, c.path, c.line, c.commit_sha, c.created_at
 		FROM comments c JOIN users u ON u.id=c.author_id WHERE c.issue_id=? ORDER BY c.id`, issueID)
 	if err != nil {
 		return nil, err
@@ -241,7 +242,7 @@ func (s *Store) Comments(ctx context.Context, issueID int64) ([]Comment, error) 
 	for rows.Next() {
 		var c Comment
 		var ts int64
-		if err := rows.Scan(&c.ID, &c.IssueID, &c.AuthorID, &c.Author, &c.Body, &c.Review, &c.Path, &c.Line, &ts); err != nil {
+		if err := rows.Scan(&c.ID, &c.IssueID, &c.AuthorID, &c.Author, &c.Body, &c.Review, &c.Path, &c.Line, &c.CommitSHA, &ts); err != nil {
 			return nil, err
 		}
 		c.CreatedAt = time.Unix(ts, 0)
