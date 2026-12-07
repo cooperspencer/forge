@@ -403,4 +403,73 @@ ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT '';
 	`
 ALTER TABLE comments ADD COLUMN commit_sha TEXT NOT NULL DEFAULT '';
 `,
+	// 14: allow deleting users who authored issues, comments, releases, or
+	// merged PRs without failing on foreign key constraints.
+	`
+CREATE TABLE issues_new (
+	id           INTEGER PRIMARY KEY,
+	repo_id      INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+	number       INTEGER NOT NULL,
+	author_id    INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	title        TEXT NOT NULL,
+	body         TEXT NOT NULL DEFAULT '',
+	state        TEXT NOT NULL DEFAULT 'open',
+	is_pr        INTEGER NOT NULL DEFAULT 0,
+	labels       TEXT NOT NULL DEFAULT '',
+	created_at   INTEGER NOT NULL,
+	updated_at   INTEGER NOT NULL,
+	board_column INTEGER NOT NULL DEFAULT 0,
+	board_pos    INTEGER NOT NULL DEFAULT 0,
+	UNIQUE (repo_id, number)
+);
+INSERT INTO issues_new(id, repo_id, number, author_id, title, body, state, is_pr, labels, created_at, updated_at, board_column, board_pos)
+SELECT id, repo_id, number, author_id, title, body, state, is_pr, labels, created_at, updated_at, board_column, board_pos FROM issues;
+DROP TABLE issues;
+ALTER TABLE issues_new RENAME TO issues;
+
+CREATE TABLE pull_requests_new (
+	issue_id     INTEGER PRIMARY KEY REFERENCES issues(id) ON DELETE CASCADE,
+	head_repo_id INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+	head_branch  TEXT NOT NULL,
+	base_branch  TEXT NOT NULL,
+	head_sha     TEXT NOT NULL DEFAULT '',
+	merge_sha    TEXT NOT NULL DEFAULT '',
+	merged_by    INTEGER REFERENCES users(id) ON DELETE SET NULL
+);
+INSERT INTO pull_requests_new(issue_id, head_repo_id, head_branch, base_branch, head_sha, merge_sha, merged_by)
+SELECT issue_id, head_repo_id, head_branch, base_branch, head_sha, merge_sha, merged_by FROM pull_requests;
+DROP TABLE pull_requests;
+ALTER TABLE pull_requests_new RENAME TO pull_requests;
+
+CREATE TABLE comments_new (
+	id          INTEGER PRIMARY KEY,
+	issue_id    INTEGER NOT NULL REFERENCES issues(id) ON DELETE CASCADE,
+	author_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	body        TEXT NOT NULL,
+	review      TEXT NOT NULL DEFAULT '',
+	path        TEXT NOT NULL DEFAULT '',
+	line        INTEGER NOT NULL DEFAULT 0,
+	commit_sha  TEXT NOT NULL DEFAULT '',
+	created_at  INTEGER NOT NULL
+);
+INSERT INTO comments_new(id, issue_id, author_id, body, review, path, line, commit_sha, created_at)
+SELECT id, issue_id, author_id, body, review, path, line, commit_sha, created_at FROM comments;
+DROP TABLE comments;
+ALTER TABLE comments_new RENAME TO comments;
+
+CREATE TABLE releases_new (
+	id          INTEGER PRIMARY KEY,
+	repo_id     INTEGER NOT NULL REFERENCES repos(id) ON DELETE CASCADE,
+	tag         TEXT NOT NULL,
+	title       TEXT NOT NULL,
+	notes       TEXT NOT NULL DEFAULT '',
+	author_id   INTEGER REFERENCES users(id) ON DELETE SET NULL,
+	created_at  INTEGER NOT NULL,
+	UNIQUE (repo_id, tag)
+);
+INSERT INTO releases_new(id, repo_id, tag, title, notes, author_id, created_at)
+SELECT id, repo_id, tag, title, notes, author_id, created_at FROM releases;
+DROP TABLE releases;
+ALTER TABLE releases_new RENAME TO releases;
+`,
 }

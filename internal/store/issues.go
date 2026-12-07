@@ -40,11 +40,11 @@ type PullRequest struct {
 	MergedBy   string
 }
 
-const issueSelect = `SELECT i.id, i.repo_id, i.number, i.author_id, u.name, i.title, i.body, i.state, i.is_pr, i.labels,
+const issueSelect = `SELECT i.id, i.repo_id, i.number, COALESCE(i.author_id,0), COALESCE(u.name,'deleted'), i.title, i.body, i.state, i.is_pr, i.labels,
 	(SELECT COUNT(*) FROM comments c WHERE c.issue_id=i.id), i.created_at, i.updated_at,
 	COALESCE(p.head_repo_id,0), COALESCE(hu.name || '/' || hr.name,''), COALESCE(p.head_branch,''), COALESCE(p.base_branch,''),
 	COALESCE(p.head_sha,''), COALESCE(p.merge_sha,''), COALESCE(mu.name,''), i.board_column, i.board_pos
-	FROM issues i JOIN users u ON u.id=i.author_id
+	FROM issues i LEFT JOIN users u ON u.id=i.author_id
 	LEFT JOIN pull_requests p ON p.issue_id=i.id
 	LEFT JOIN repos hr ON hr.id=p.head_repo_id LEFT JOIN users hu ON hu.id=hr.owner_id
 	LEFT JOIN users mu ON mu.id=p.merged_by`
@@ -232,8 +232,8 @@ func (s *Store) AddComment(ctx context.Context, c *Comment) error {
 }
 
 func (s *Store) Comments(ctx context.Context, issueID int64) ([]Comment, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT c.id, c.issue_id, c.author_id, u.name, c.body, c.review, c.path, c.line, c.commit_sha, c.created_at
-		FROM comments c JOIN users u ON u.id=c.author_id WHERE c.issue_id=? ORDER BY c.id`, issueID)
+	rows, err := s.db.QueryContext(ctx, `SELECT c.id, c.issue_id, COALESCE(c.author_id,0), COALESCE(u.name,'deleted'), c.body, c.review, c.path, c.line, c.commit_sha, c.created_at
+		FROM comments c LEFT JOIN users u ON u.id=c.author_id WHERE c.issue_id=? ORDER BY c.id`, issueID)
 	if err != nil {
 		return nil, err
 	}
@@ -288,8 +288,8 @@ func (s *Store) CreateRelease(ctx context.Context, repoID, authorID int64, tag, 
 }
 
 func (s *Store) Releases(ctx context.Context, repoID int64) ([]*Release, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.repo_id, r.tag, r.title, r.notes, u.name, r.created_at
-		FROM releases r JOIN users u ON u.id=r.author_id WHERE r.repo_id=? ORDER BY r.id DESC`, repoID)
+	rows, err := s.db.QueryContext(ctx, `SELECT r.id, r.repo_id, r.tag, r.title, r.notes, COALESCE(u.name,'deleted'), r.created_at
+		FROM releases r LEFT JOIN users u ON u.id=r.author_id WHERE r.repo_id=? ORDER BY r.id DESC`, repoID)
 	if err != nil {
 		return nil, err
 	}

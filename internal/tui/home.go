@@ -612,17 +612,7 @@ func usersTab(ctx *Ctx) *Tab {
 				return toastErr(fmt.Errorf("you cannot delete yourself")), true
 			}
 			return push(NewConfirm(ctx, "Delete "+u.Name+" and all their repositories?", func() tea.Cmd {
-				return do(func() error {
-					repos, _ := f.VisibleRepos(c, ctx.User)
-					for _, r := range repos {
-						if r.OwnerID == u.ID {
-							if err := f.DeleteRepo(c, ctx.User, r); err != nil {
-								return err
-							}
-						}
-					}
-					return f.Store.DeleteUser(c, u.ID)
-				}, "deleted", refreshCmd)
+				return do(func() error { return f.DeleteUser(c, ctx.User, u) }, "deleted", refreshCmd)
 			})), true
 		}
 		return nil, false

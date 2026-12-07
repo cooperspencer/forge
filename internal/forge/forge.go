@@ -236,6 +236,40 @@ func (f *Forge) AdminCreateUser(ctx context.Context, actor *store.User, name, ke
 	return u, nil
 }
 
+// DeleteUser removes target and all of their repositories (site admin only).
+// The database deletion (which cascades to repos and nullifies issue/comment/
+// release/PR references) runs before removing git directories from disk so a
+// DB error never destroys repositories while leaving the user behind.
+func (f *Forge) DeleteUser(ctx context.Context, actor, target *store.User) error {
+	if err := requireAdmin(actor); err != nil {
+		return err
+	}
+	if target.ID == actor.ID {
+		return fmt.Errorf("you cannot delete yourself")
+	}
+	f.renameMu.Lock()
+	defer f.renameMu.Unlock()
+	repos, err := f.Store.VisibleRepos(ctx, actor)
+	if err != nil {
+		return err
+	}
+	var paths []string
+	for _, r := range repos {
+		if r.OwnerID == target.ID {
+			paths = append(paths, f.RepoPath(r), f.WikiPath(r))
+		}
+	}
+	if err := f.Store.DeleteUser(ctx, target.ID); err != nil {
+		return err
+	}
+	f.gcLFS(ctx)
+	for _, p := range paths {
+		os.RemoveAll(p)
+	}
+	os.Remove(filepath.Join(f.Cfg.Path("repos"), target.Name))
+	return nil
+}
+
 func (f *Forge) CreateOrg(ctx context.Context, actor *store.User, name string) (*store.User, error) {
 	if actor == nil || actor.IsOrg || (actor.Grant != nil && len(actor.Grant.Repos) > 0) {
 		return nil, ErrForbidden // tokens limited to some repositories can't create owners

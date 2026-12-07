@@ -49,6 +49,13 @@ func (s *Store) migrate() error {
 	if err := s.db.QueryRow(`SELECT COALESCE(MAX(version),0) FROM schema_migrations`).Scan(&cur); err != nil {
 		return err
 	}
+	if cur >= len(migrations) {
+		return nil
+	}
+	if _, err := s.db.Exec(`PRAGMA foreign_keys = OFF`); err != nil {
+		return err
+	}
+	defer s.db.Exec(`PRAGMA foreign_keys = ON`)
 	for i := cur; i < len(migrations); i++ {
 		tx, err := s.db.Begin()
 		if err != nil {
@@ -66,7 +73,18 @@ func (s *Store) migrate() error {
 			return err
 		}
 	}
-	return nil
+	if _, err := s.db.Exec(`PRAGMA foreign_keys = ON`); err != nil {
+		return err
+	}
+	rows, err := s.db.Query(`PRAGMA foreign_key_check`)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	if rows.Next() {
+		return fmt.Errorf("foreign key check failed after migration")
+	}
+	return rows.Err()
 }
 
 func now() int64 { return time.Now().Unix() }

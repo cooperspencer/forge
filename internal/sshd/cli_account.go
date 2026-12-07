@@ -254,18 +254,7 @@ func (x *userDeleteCmd) Run(c *CLI) error {
 	if err != nil {
 		return err
 	}
-	if u.ID == c.User.ID {
-		return fmt.Errorf("you cannot delete yourself")
-	}
-	repos, _ := c.F.VisibleRepos(c.Ctx, c.User)
-	for _, r := range repos {
-		if r.OwnerID == u.ID {
-			if err := c.F.DeleteRepo(c.Ctx, c.User, r); err != nil {
-				return err
-			}
-		}
-	}
-	return c.F.Store.DeleteUser(c.Ctx, u.ID)
+	return c.F.DeleteUser(c.Ctx, c.User, u)
 }
 
 type userAdminCmd struct {
