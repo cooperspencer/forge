@@ -43,7 +43,9 @@ type Forge struct {
 
 	secret   []byte         // HMAC key for job-scoped clone tokens
 	box      *secretbox.Box // encrypts CI secrets at rest
-	pkgMu    sync.RWMutex   // package GC (exclusive) vs. content being added (shared)
+	pkgMu       sync.RWMutex           // package GC (exclusive) vs. content being added (shared)
+	uploadMu    sync.Mutex             // guards uploadLocks
+	uploadLocks map[string]*uploadLock // per-upload UUID serialization
 	sched    scheduleCache  // scheduled pipelines
 	renameMu sync.Mutex     // user renames move repository directories
 	lfsMu    sync.Mutex     // LFS uploads vs. LFS garbage collection

@@ -13,6 +13,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/cooperspencer/forge/internal/store"
@@ -303,37 +304,79 @@ func (f *Forge) StartUpload(ctx context.Context, p *store.Package) (string, erro
 	return id, f.Store.CreateUpload(ctx, id, p.ID)
 }
 
+type uploadLock struct {
+	mu   sync.Mutex
+	refs int
+}
+
+// LockUpload serializes operations on a single OCI upload session ID so
+// concurrent PATCH/PUT/DELETE requests cannot corrupt the file or u.Size.
+func (f *Forge) LockUpload(id string) func() {
+	f.uploadMu.Lock()
+	if f.uploadLocks == nil {
+		f.uploadLocks = map[string]*uploadLock{}
+	}
+	ul := f.uploadLocks[id]
+	if ul == nil {
+		ul = &uploadLock{}
+		f.uploadLocks[id] = ul
+	}
+	ul.refs++
+	f.uploadMu.Unlock()
+
+	ul.mu.Lock()
+	var once sync.Once
+	return func() {
+		once.Do(func() {
+			ul.mu.Unlock()
+			f.uploadMu.Lock()
+			ul.refs--
+			if ul.refs == 0 {
+				delete(f.uploadLocks, id)
+			}
+			f.uploadMu.Unlock()
+		})
+	}
+}
+
 // AppendUpload appends r to the session and returns the new total size.
 func (f *Forge) AppendUpload(ctx context.Context, u *store.Upload, r io.Reader) (int64, error) {
-	limit := f.PackageMaxBytes()
-	if limit > 0 && u.Size >= limit {
-		// Check if there is at least one more byte in r before failing.
-		var buf [1]byte
-		if n, _ := r.Read(buf[:]); n > 0 {
-			return u.Size, fmt.Errorf("%w (%d MB)", ErrPackageTooLarge, f.Cfg.Packages.MaxBlobMB)
-		}
-		return u.Size, nil
-	}
 	fh, err := os.OpenFile(f.UploadPath(u.ID), os.O_WRONLY|os.O_APPEND, 0)
 	if err != nil {
 		return 0, err
 	}
+	cur := u.Size
+	if st, serr := fh.Stat(); serr == nil {
+		cur = st.Size()
+	}
+	limit := f.PackageMaxBytes()
+	if limit > 0 && cur >= limit {
+		var buf [1]byte
+		if n, _ := r.Read(buf[:]); n > 0 {
+			fh.Close()
+			return cur, fmt.Errorf("%w (%d MB)", ErrPackageTooLarge, f.Cfg.Packages.MaxBlobMB)
+		}
+		fh.Close()
+		u.Size = cur
+		return cur, nil
+	}
 	src := r
 	var rem int64
 	if limit > 0 {
-		rem = limit - u.Size
+		rem = limit - cur
 		src = io.LimitReader(r, rem+1)
 	}
 	n, err := io.Copy(fh, src)
 	if limit > 0 && n > rem {
-		fh.Truncate(u.Size)
+		fh.Truncate(cur)
 		fh.Close()
-		return u.Size, fmt.Errorf("%w (%d MB)", ErrPackageTooLarge, f.Cfg.Packages.MaxBlobMB)
+		u.Size = cur
+		return cur, fmt.Errorf("%w (%d MB)", ErrPackageTooLarge, f.Cfg.Packages.MaxBlobMB)
 	}
 	if cerr := fh.Close(); err == nil {
 		err = cerr
 	}
-	u.Size += n
+	u.Size = cur + n
 	f.Store.SetUploadSize(ctx, u.ID, u.Size)
 	return u.Size, err
 }

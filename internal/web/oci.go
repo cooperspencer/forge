@@ -3,6 +3,8 @@ package web
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -300,6 +302,10 @@ func uploadHeaders(w http.ResponseWriter, q *ociReq, id string, size int64) {
 
 func (s *Server) ociUpload(w http.ResponseWriter, r *http.Request, q *ociReq, id string) {
 	ctx := r.Context()
+	if r.Method != http.MethodGet {
+		unlock := s.F.LockUpload(id)
+		defer unlock()
+	}
 	u, err := s.F.Store.UploadByID(ctx, id)
 	if err != nil || u.PackageID != q.pkg.ID {
 		ociError(w, 404, "BLOB_UPLOAD_UNKNOWN", "upload unknown")
@@ -424,9 +430,19 @@ func (s *Server) ociPutManifest(w http.ResponseWriter, r *http.Request, q *ociRe
 		ociError(w, 400, "MANIFEST_INVALID", "manifest too large (max 4 MiB)")
 		return
 	}
+	sum := sha256.Sum256(body)
+	wantDigest := "sha256:" + hex.EncodeToString(sum[:])
+	if isDigest && wantDigest != ref {
+		ociError(w, 400, "DIGEST_INVALID", "manifest digest is "+wantDigest)
+		return
+	}
 	var m ociManifest
 	if err := json.Unmarshal(body, &m); err != nil || m.SchemaVersion != 2 {
 		ociError(w, 400, "MANIFEST_INVALID", "not a schema version 2 manifest")
+		return
+	}
+	if m.Subject != nil && !forge.ValidDigest(m.Subject.Digest) {
+		ociError(w, 400, "MANIFEST_INVALID", "invalid subject digest")
 		return
 	}
 	mt := r.Header.Get("Content-Type")
@@ -479,13 +495,9 @@ func (s *Server) ociPutManifest(w http.ResponseWriter, r *http.Request, q *ociRe
 		ociError(w, 400, code, "referenced content not uploaded to this repository: "+strings.Join(missing, ", "))
 		return
 	}
-	digest, size, err := s.F.IngestBlob(ctx, bytes.NewReader(body), "")
+	digest, size, err := s.F.IngestBlob(ctx, bytes.NewReader(body), wantDigest)
 	if err != nil {
 		ociError(w, 500, "UNKNOWN", err.Error())
-		return
-	}
-	if isDigest && digest != ref {
-		ociError(w, 400, "DIGEST_INVALID", "manifest digest is "+digest)
 		return
 	}
 	if err := s.F.Store.PutManifest(ctx, &store.Manifest{PackageID: q.pkg.ID, Digest: digest, MediaType: mt, Size: size, Refs: refs}); err != nil {

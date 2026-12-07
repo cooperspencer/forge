@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -375,5 +376,78 @@ func TestRunnerLabels(t *testing.T) {
 	}
 	if code := e.api("PATCH", "/api/v1/runners/r", map[string]any{"labels": []string{"a b"}}, nil); code != 400 {
 		t.Errorf("PATCH invalid label: %d", code)
+	}
+}
+
+func TestOCIConcurrentUploadAndManifestValidation(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	f := e.f
+	c := &reg{t: t, base: e.srv.URL, user: "admin", pass: e.token}
+
+	// 1. Concurrent PATCHes to the same upload session serialize without corrupting u.Size.
+	resp, _ := c.do("POST", "/v2/admin/race/blobs/uploads/", nil, nil)
+	if resp.StatusCode != 202 {
+		t.Fatalf("start upload: %d", resp.StatusCode)
+	}
+	loc := resp.Header.Get("Location")
+	id := resp.Header.Get("Docker-Upload-UUID")
+
+	const chunks = 8
+	chunk := bytes.Repeat([]byte("a"), 1024)
+	var wg sync.WaitGroup
+	for i := 0; i < chunks; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			r, _ := c.do("PATCH", loc, chunk, nil)
+			if r.StatusCode != 202 {
+				t.Errorf("concurrent PATCH: %d", r.StatusCode)
+			}
+		}()
+	}
+	wg.Wait()
+
+	u, err := f.Store.UploadByID(ctx, id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantSize := int64(chunks * len(chunk))
+	if u.Size != wantSize {
+		t.Errorf("upload u.Size = %d, want %d", u.Size, wantSize)
+	}
+	full := bytes.Repeat(chunk, chunks)
+	sum := sha256.Sum256(full)
+	dig := "sha256:" + hex.EncodeToString(sum[:])
+	resp, _ = c.do("PUT", loc+"?digest="+dig, nil, nil)
+	if resp.StatusCode != 201 {
+		t.Fatalf("finish upload: %d", resp.StatusCode)
+	}
+
+	// 2. Manifest digest mismatch is rejected BEFORE ingesting any blob.
+	badManifest := []byte(`{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{"digest":"` + dig + `","size":8192},"layers":[]}`)
+	badSum := sha256.Sum256(badManifest)
+	actualDig := "sha256:" + hex.EncodeToString(badSum[:])
+	wrongDig := "sha256:" + strings.Repeat("0", 64)
+	resp, _ = c.do("PUT", "/v2/admin/race/manifests/"+wrongDig, badManifest, map[string]string{
+		"Content-Type": "application/vnd.oci.image.manifest.v1+json",
+	})
+	if resp.StatusCode != 400 {
+		t.Errorf("mismatched manifest digest = %d, want 400", resp.StatusCode)
+	}
+	if _, ok := f.BlobAvailable(ctx, actualDig); ok {
+		t.Error("mismatched manifest still ingested blob to store")
+	}
+
+	// 3. Invalid subject digest in manifest is rejected with 400.
+	badSubject := []byte(`{"schemaVersion":2,"mediaType":"application/vnd.oci.image.manifest.v1+json","config":{"digest":"` + dig + `","size":8192},"layers":[],"subject":{"digest":"not-a-valid-digest"}}`)
+	resp, _ = c.do("PUT", "/v2/admin/race/manifests/v1", badSubject, map[string]string{
+		"Content-Type": "application/vnd.oci.image.manifest.v1+json",
+	})
+	if resp.StatusCode != 400 {
+		t.Errorf("invalid subject digest = %d, want 400", resp.StatusCode)
+	}
+	if resp.Header.Get("OCI-Subject") != "" {
+		t.Errorf("unexpected OCI-Subject header: %q", resp.Header.Get("OCI-Subject"))
 	}
 }
