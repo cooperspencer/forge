@@ -171,3 +171,37 @@ func TestLogStoreMaxBytes(t *testing.T) {
 		t.Errorf("log = %q, want %q", string(got), want)
 	}
 }
+
+func TestGlobAnyDoubleStar(t *testing.T) {
+	cases := []struct {
+		pat  string
+		name string
+		want bool
+	}{
+		{"**/*.go", "main.go", true},
+		{"**/*.go", "a/b/c/main.go", true},
+		{"**/*.go", "README.md", false},
+		{"**/*.go", "a/b/main.txt", false},
+		{"src/**", "src/a.go", true},
+		{"src/**", "src/a/b/c.go", true},
+		{"src/**", "docs/a.go", false},
+		{"src/**", "src2/a.go", false},
+		{"src/**/test/*.go", "src/test/a.go", true},
+		{"src/**/test/*.go", "src/x/y/test/a.go", true},
+		{"src/**/test/*.go", "src/x/test/sub/a.go", false},
+		{"src/**/test/*.go", "src/atest/a.go", false},
+		{"a/**/b/**/c.txt", "a/b/c.txt", true},
+		{"a/**/b/**/c.txt", "a/1/2/b/3/4/c.txt", true},
+		{"a/**/b/**/c.txt", "a/1/2/b/3/4/d.txt", false},
+		{"src/**/[a-z].go", "src/x/y/a.go", true},
+		{"src/**/[a-z].go", "src/x/y/1.go", false},
+		{"**", "anything/at/all", true},
+		{"release/**", "release/v1/hotfix", true},
+		{"release/**", "release-v1", false},
+	}
+	for _, tc := range cases {
+		if got := globAny([]string{tc.pat}, tc.name); got != tc.want {
+			t.Errorf("globAny(%q, %q) = %v, want %v", tc.pat, tc.name, got, tc.want)
+		}
+	}
+}

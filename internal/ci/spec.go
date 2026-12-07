@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"gopkg.in/yaml.v3"
 )
@@ -389,17 +390,92 @@ func (f *RefFilter) match(ev Event) bool {
 // globAny matches name against patterns; "**" matches across slashes.
 func globAny(patterns []string, name string) bool {
 	for _, p := range patterns {
-		if strings.Contains(p, "**") {
-			if strings.HasPrefix(name, strings.SplitN(p, "**", 2)[0]) {
-				return true
-			}
-			continue
-		}
-		if ok, _ := path.Match(p, name); ok {
+		if globMatch(p, name) {
 			return true
 		}
 	}
 	return false
+}
+
+// globMatch matches name against pattern, supporting "**" across path
+// separators alongside standard path.Match syntax (*, ?, [...], \).
+func globMatch(pattern, name string) bool {
+	if !strings.Contains(pattern, "**") {
+		ok, _ := path.Match(pattern, name)
+		return ok
+	}
+	cols := len(name) + 1
+	memo := make([]uint8, (len(pattern)+1)*cols) // 0=unknown, 1=false, 2=true
+	var match func(pi, ni int) bool
+	match = func(pi, ni int) bool {
+		idx := pi*cols + ni
+		if v := memo[idx]; v != 0 {
+			return v == 2
+		}
+		var ok bool
+		switch {
+		case pi == len(pattern):
+			ok = ni == len(name)
+		case strings.HasPrefix(pattern[pi:], "**/"):
+			// Match zero directory segments, or advance past one directory segment.
+			if match(pi+3, ni) {
+				ok = true
+			} else if slash := strings.IndexByte(name[ni:], '/'); slash >= 0 {
+				ok = match(pi, ni+slash+1)
+			}
+		case strings.HasPrefix(pattern[pi:], "**"):
+			ok = match(pi+2, ni) || (ni < len(name) && match(pi, ni+1))
+		case pattern[pi] == '*':
+			ok = match(pi+1, ni) || (ni < len(name) && name[ni] != '/' && match(pi, ni+1))
+		case pattern[pi] == '?':
+			if ni < len(name) && name[ni] != '/' {
+				_, sz := utf8.DecodeRuneInString(name[ni:])
+				ok = match(pi+1, ni+sz)
+			}
+		case pattern[pi] == '[':
+			end := globClassEnd(pattern, pi)
+			if end < 0 {
+				ok = false
+			} else if ni < len(name) && name[ni] != '/' {
+				_, sz := utf8.DecodeRuneInString(name[ni:])
+				if m, err := path.Match(pattern[pi:end+1], name[ni:ni+sz]); err == nil && m {
+					ok = match(end+1, ni+sz)
+				}
+			}
+		case pattern[pi] == '\\' && pi+1 < len(pattern):
+			ok = ni < len(name) && name[ni] == pattern[pi+1] && match(pi+2, ni+1)
+		default:
+			ok = ni < len(name) && name[ni] == pattern[pi] && match(pi+1, ni+1)
+		}
+		if ok {
+			memo[idx] = 2
+		} else {
+			memo[idx] = 1
+		}
+		return ok
+	}
+	return match(0, 0)
+}
+
+func globClassEnd(pattern string, start int) int {
+	i := start + 1
+	if i < len(pattern) && (pattern[i] == '^' || pattern[i] == '!') {
+		i++
+	}
+	if i < len(pattern) && pattern[i] == ']' {
+		i++
+	}
+	for i < len(pattern) {
+		if pattern[i] == '\\' && i+1 < len(pattern) {
+			i += 2
+			continue
+		}
+		if pattern[i] == ']' {
+			return i
+		}
+		i++
+	}
+	return -1
 }
 
 var exprRe = regexp.MustCompile(`\$\{\{\s*([a-zA-Z_]+)\.([a-zA-Z0-9_\-]+)\s*\}\}`)
