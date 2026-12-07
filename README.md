@@ -68,12 +68,17 @@ ssh -p 23231 localhost runner create builder-1                # prints a token (
 | `/` | filter the current list (space-separated terms) |
 | `esc` | clear filter / go back · `H` home · `q` back/quit |
 | `r` | refresh · `?` help for the current screen |
+| `ctrl+k` | command palette: type to find any action, tab or repository |
 | `T` | pick a colour theme |
 
 The mouse works too: click a tab, a row (click it again to open it), a breadcrumb to go back, a form
 field, or any key hint in the footer to run it; the wheel scrolls. To select text, press `ctrl+g`
 to turn the mouse off (and again to turn it back on), or hold your terminal's bypass modifier while
 dragging (`shift` in most terminals, `⌥ option` in iTerm2, `fn` in macOS Terminal).
+
+Don't know the key? Press `ctrl+k` and type a few letters of what you want: the palette searches
+the current screen's actions and tabs, general commands (home, theme, help, …) and every
+repository you can see; `enter` runs the match (letters can be scattered: `nwis` finds *New issue*).
 
 Themes: press `T` anywhere to pick one. The whole TUI previews each theme as you move through
 the list; `enter` keeps it for your account, `esc` goes back. Included are `default` (follows your

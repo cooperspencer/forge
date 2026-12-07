@@ -100,6 +100,7 @@ type App struct {
 	unread int
 	// noMouse: mouse reporting is off (ctrl+g) so the terminal can select text
 	noMouse bool
+	pal     *cmdPalette // the open command palette (ctrl+k), or nil
 }
 
 func New(ctx *Ctx, first Page) *App {
@@ -250,6 +251,16 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			a.help = false
 			return a, nil
 		}
+		if a.pal != nil {
+			run, done, cmd := a.pal.update(msg)
+			if done {
+				a.pal = nil
+			}
+			if run != nil {
+				return a, run.Run()
+			}
+			return a, cmd
+		}
 		capturing := false
 		if c, ok := a.top().(capturer); ok {
 			capturing = c.Capturing()
@@ -258,6 +269,9 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			switch msg.String() {
 			case "?":
 				a.help = true
+				return a, nil
+			case "ctrl+k":
+				a.pal = newCmdPalette(a.ctx.St, a.commands())
 				return a, nil
 			case "q":
 				if len(a.stack) == 1 {
@@ -304,6 +318,14 @@ func (a *App) mouse(m tea.MouseMsg) tea.Cmd {
 		if a.help {
 			return nil
 		}
+		if a.pal != nil {
+			if m.Button == tea.MouseButtonWheelUp {
+				a.pal.move(-1)
+			} else {
+				a.pal.move(1)
+			}
+			return nil
+		}
 		k := tea.KeyMsg{Type: tea.KeyDown}
 		if m.Button == tea.MouseButtonWheelUp {
 			k.Type = tea.KeyUp
@@ -318,6 +340,16 @@ func (a *App) mouse(m tea.MouseMsg) tea.Cmd {
 	}
 	if a.help {
 		a.help = false
+		return nil
+	}
+	if a.pal != nil {
+		run, done := a.pal.click(m)
+		if done {
+			a.pal = nil
+		}
+		if run != nil {
+			return run.Run()
+		}
 		return nil
 	}
 	for _, key := range st.frameKeys {
@@ -407,6 +439,9 @@ func (a *App) View() string {
 		body = a.top().View()
 	}
 	body = lipgloss.NewStyle().Width(w).Height(h).MaxHeight(h).MaxWidth(w).Render(body)
+	if a.pal != nil {
+		body = a.pal.overlay(body, w, h)
+	}
 
 	// footer: toast or key hints
 	var foot string
@@ -417,7 +452,8 @@ func (a *App) View() string {
 			foot = st.Status.Render("✓ " + a.toast)
 		}
 	} else {
-		keys := append(a.top().Keys(), Key{"?", "help"})
+		// ctrl+k first: it reaches everything else, so it must not be cut off
+		keys := append(append([]Key{{"ctrl+k", "commands"}}, a.top().Keys()...), Key{"?", "help"})
 		if len(a.stack) > 1 {
 			keys = append(keys, Key{"esc", "back"})
 		} else {
@@ -447,7 +483,7 @@ func (a *App) helpView(w, h int) string {
 		{"↑/↓ j/k", "move"}, {"enter", "open"}, {"tab/⇧tab", "next/prev tab"}, {"1-9, 0", "jump to tab"},
 		{"/", "filter list"}, {"esc", "back / clear filter"}, {"H", "home"}, {"r", "refresh"},
 		{"ctrl+u/d", "half page up/down"}, {"q", "back / quit"}, {"ctrl+c", "quit"},
-		{"ctrl+g", "mouse on/off (off: select text)"}, {"T", "theme"},
+		{"ctrl+g", "mouse on/off (off: select text)"}, {"T", "theme"}, {"ctrl+k", "command palette"},
 	}
 	content := section("Global", global) + "\n" + section("This screen", a.top().Keys()) +
 		"\n" + st.Faint.Render("press any key to close")

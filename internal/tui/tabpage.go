@@ -82,6 +82,16 @@ func NewTabPage(ctx *Ctx, title string, tabs []*Tab) *TabPage {
 func (p *TabPage) Title() string { return p.title }
 func (p *TabPage) cur() *Tab     { return p.tabs[p.t.Active] }
 
+// Switch makes tab i the active one (the command palette's "Go to").
+func (p *TabPage) Switch(i int) {
+	if i < 0 || i >= len(p.tabs) {
+		return
+	}
+	p.t.Active = i
+	p.SetSize(p.w, p.h)
+	p.reload()
+}
+
 func (p *TabPage) Capturing() bool {
 	t := p.cur()
 	if t.Custom != nil {
