@@ -183,3 +183,53 @@ func TestDeleteUserWithIssuesCommentsReleasesAndMergedPR(t *testing.T) {
 		t.Errorf("merged PR after delete = %+v, %v", gotPR, err)
 	}
 }
+
+func TestRenameRepoRollbackAndCaseOnly(t *testing.T) {
+	f := newTestMirrorForge(t)
+	ctx := context.Background()
+
+	alice, err := f.Store.CreateUser(ctx, "alice", true, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := f.CreateRepo(ctx, alice, "alice", "app", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Case-only rename keeps the same lowercase directory and updates DB name.
+	if err := f.RenameRepo(ctx, alice, r, "App"); err != nil {
+		t.Fatalf("case-only RenameRepo failed: %v", err)
+	}
+	if r.Name != "App" {
+		t.Errorf("r.Name = %q, want App", r.Name)
+	}
+
+	// If os.Rename fails (e.g. source dir missing), DB rename must roll back cleanly.
+	oldPath := f.RepoPath(r)
+	backup := oldPath + ".bak"
+	if err := os.Rename(oldPath, backup); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.RenameRepo(ctx, alice, r, "renamed"); err == nil {
+		t.Fatal("expected RenameRepo to fail when source dir is missing")
+	}
+	if r.Name != "App" {
+		t.Errorf("r.Name mutated on failed rename: %q", r.Name)
+	}
+	got, err := f.Store.RepoByID(ctx, r.ID)
+	if err != nil || got.Name != "App" {
+		t.Errorf("DB name not rolled back after os.Rename failure: %+v, %v", got, err)
+	}
+
+	// Restore dir and verify normal rename succeeds.
+	if err := os.Rename(backup, oldPath); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.RenameRepo(ctx, alice, r, "renamed"); err != nil {
+		t.Fatalf("RenameRepo failed: %v", err)
+	}
+	if _, err := os.Stat(f.RepoPath(r)); err != nil {
+		t.Errorf("renamed repo dir missing: %v", err)
+	}
+}

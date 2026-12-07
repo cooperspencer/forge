@@ -520,17 +520,40 @@ func (f *Forge) RenameRepo(ctx context.Context, actor *store.User, r *store.Repo
 	if f.Store.AccessLevel(ctx, actor, r) < store.AccessAdmin {
 		return ErrForbidden
 	}
+	name = strings.TrimSpace(name)
+	if name == r.Name {
+		return nil
+	}
+	f.renameMu.Lock()
+	defer f.renameMu.Unlock()
+	oldName := r.Name
 	old, oldWiki := f.RepoPath(r), f.WikiPath(r)
+	dst := *r
+	dst.Name = name
+	newPath, newWiki := f.RepoPath(&dst), f.WikiPath(&dst)
+	moveDir := old != newPath // case-only rename keeps the same lowercase directory
+	if moveDir {
+		if _, err := os.Stat(newPath); err == nil {
+			return fmt.Errorf("cannot rename: %s already exists on disk", newPath)
+		}
+	}
 	if err := f.Store.RenameRepo(ctx, r.ID, name); err != nil {
 		return err
 	}
+	if moveDir {
+		if err := os.Rename(old, newPath); err != nil {
+			f.Store.RenameRepo(ctx, r.ID, oldName)
+			return err
+		}
+		if _, err := os.Stat(oldWiki); err == nil {
+			if err := os.Rename(oldWiki, newWiki); err != nil {
+				os.Rename(newPath, old)
+				f.Store.RenameRepo(ctx, r.ID, oldName)
+				return err
+			}
+		}
+	}
 	r.Name = name
-	if err := os.Rename(old, f.RepoPath(r)); err != nil {
-		return err
-	}
-	if _, err := os.Stat(oldWiki); err == nil {
-		return os.Rename(oldWiki, f.WikiPath(r))
-	}
 	return nil
 }
 
