@@ -392,9 +392,17 @@ func (r *Runner) runJob(ctx context.Context, p *ci.JobPayload, out *logShipper) 
 		env[k] = v
 	}
 	for k, v := range p.Spec.Env {
+		if err := ci.ValidEnvName(k); err != nil || strings.IndexByte(v, 0) >= 0 {
+			out.Printf("%s[forge] invalid job environment variable %q%s\n", cRed, k, cReset)
+			return "error", -1
+		}
 		env[k] = v
 	}
 	for k, v := range p.Secrets {
+		if err := ci.ValidEnvName(k); err != nil || strings.IndexByte(v, 0) >= 0 {
+			out.Printf("%s[forge] invalid secret environment variable %q%s\n", cRed, k, cReset)
+			return "error", -1
+		}
 		env[k] = v
 	}
 	env["FORGE_TOKEN"] = p.CloneToken

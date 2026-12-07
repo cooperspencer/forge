@@ -1,0 +1,216 @@
+package runner
+
+import (
+	"bytes"
+	"context"
+	"io"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"strings"
+	"testing"
+)
+
+// TestDockerExecutorIsolatesHostEnv verifies that untrusted job environment
+// variables (such as DOCKER_HOST, DOCKER_CONFIG, LD_PRELOAD, or secrets) are
+// never placed into the host docker CLI's process environment or argv, while
+// single-line vars are passed via a 0600 temporary --env-file (cleaned up after
+// Start) and multi-line vars are passed over exec stdin.
+func TestDockerExecutorIsolatesHostEnv(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell test harness requires unix sh")
+	}
+
+	dir := t.TempDir()
+	envDump := filepath.Join(dir, "host_env.txt")
+	argsDump := filepath.Join(dir, "args.txt")
+	envFileCopy := filepath.Join(dir, "envfile_copy.txt")
+	envFilePathFile := filepath.Join(dir, "envfile_path.txt")
+	envFilePermFile := filepath.Join(dir, "envfile_perm.txt")
+	execEnvDump := filepath.Join(dir, "exec_host_env.txt")
+	execArgsDump := filepath.Join(dir, "exec_args.txt")
+
+	fakeDocker := filepath.Join(dir, "docker")
+	script := `#!/bin/sh
+set -e
+cmd="$1"
+case "$cmd" in
+  image)
+    exit 0
+    ;;
+  run)
+    env > "` + envDump + `"
+    printf '%s\n' "$@" > "` + argsDump + `"
+    prev=""
+    for a in "$@"; do
+      if [ "$prev" = "--env-file" ]; then
+        printf '%s' "$a" > "` + envFilePathFile + `"
+        cp "$a" "` + envFileCopy + `"
+        ls -l "$a" | awk '{print $1}' > "` + envFilePermFile + `"
+      fi
+      prev="$a"
+    done
+    exit 0
+    ;;
+  exec)
+    env > "` + execEnvDump + `"
+    printf '%s\n' "$@" > "` + execArgsDump + `"
+    # Shift past: exec [-i] <container> sh -e -c <script>
+    shift
+    if [ "$1" = "-i" ]; then shift; fi
+    shift # container name
+    exec "$@"
+    ;;
+  rm|kill)
+    exit 0
+    ;;
+esac
+`
+	if err := os.WriteFile(fakeDocker, []byte(script), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Setenv("FORGE_RUNNER_TOKEN", "fgr_host_runner_secret")
+	t.Setenv("DOCKER_HOST", "")
+	t.Setenv("DOCKER_CONFIG", "")
+	t.Setenv("LD_PRELOAD", "")
+
+	multiVal := "-----BEGIN KEY-----\nabc'def$HOME`id`\n-----END KEY-----\n"
+	d := &dockerExecutor{
+		bin:   fakeDocker,
+		name:  "forge-test-job",
+		image: "alpine:3",
+		ws:    dir,
+		env: map[string]string{
+			"DOCKER_HOST":   "tcp://attacker.invalid:2375",
+			"DOCKER_CONFIG": "/workspace/.docker",
+			"LD_PRELOAD":    "/workspace/evil.so",
+			"SINGLE_SECRET": "s3cr3t=with spaces",
+			"MULTI_SECRET":  multiVal,
+		},
+	}
+
+	if err := d.Start(context.Background(), io.Discard); err != nil {
+		t.Fatalf("Start: %v", err)
+	}
+	defer d.Stop()
+
+	// 1. Host docker run process must NOT see any job env vars or FORGE_RUNNER_TOKEN.
+	hostEnvBytes, err := os.ReadFile(envDump)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hostEnvStr := string(hostEnvBytes)
+	for _, forbidden := range []string{
+		"tcp://attacker.invalid:2375",
+		"/workspace/.docker",
+		"/workspace/evil.so",
+		"s3cr3t=with spaces",
+		"BEGIN KEY",
+		"fgr_host_runner_secret",
+	} {
+		if strings.Contains(hostEnvStr, forbidden) {
+			t.Errorf("host docker run env leaked %q", forbidden)
+		}
+	}
+
+	// 2. Command-line args must NOT contain secret values.
+	argsBytes, err := os.ReadFile(argsDump)
+	if err != nil {
+		t.Fatal(err)
+	}
+	argsStr := string(argsBytes)
+	for _, secret := range []string{"s3cr3t=with spaces", "BEGIN KEY", "tcp://attacker.invalid:2375"} {
+		if strings.Contains(argsStr, secret) {
+			t.Errorf("docker run argv leaked %q", secret)
+		}
+	}
+	if !strings.Contains(argsStr, "--env-file") {
+		t.Fatalf("expected --env-file in docker run args, got:\n%s", argsStr)
+	}
+
+	// 3. Temp env file must have 0600 perms, contain single-line vars, exclude multi-line vars, and be removed after Start.
+	permBytes, _ := os.ReadFile(envFilePermFile)
+	if perm := strings.TrimSpace(string(permBytes)); !strings.HasPrefix(perm, "-rw-------") {
+		t.Errorf("env file permissions = %q, want -rw-------", perm)
+	}
+	envFileBytes, err := os.ReadFile(envFileCopy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	envFileStr := string(envFileBytes)
+	for _, want := range []string{
+		"DOCKER_HOST=tcp://attacker.invalid:2375\n",
+		"DOCKER_CONFIG=/workspace/.docker\n",
+		"SINGLE_SECRET=s3cr3t=with spaces\n",
+	} {
+		if !strings.Contains(envFileStr, want) {
+			t.Errorf("env file missing %q; got:\n%s", want, envFileStr)
+		}
+	}
+	if strings.Contains(envFileStr, "MULTI_SECRET=") {
+		t.Errorf("multi-line var should not be in --env-file")
+	}
+	origPath, _ := os.ReadFile(envFilePathFile)
+	if _, err := os.Stat(strings.TrimSpace(string(origPath))); !os.IsNotExist(err) {
+		t.Errorf("temp env file %q was not removed after Start", string(origPath))
+	}
+
+	// 4. Exec must deliver the exact multi-line value (including quotes, $, backticks, trailing newline)
+	// without leaking it into host docker exec env or argv, and must give the step /dev/null on stdin.
+	var out bytes.Buffer
+	code, err := d.Exec(context.Background(), `printf '%s' "$MULTI_SECRET"; printf '<<STDIN:%s>>' "$(cat)"`, &out)
+	if err != nil || code != 0 {
+		t.Fatalf("Exec failed: code=%d err=%v out=%q", code, err, out.String())
+	}
+	wantOut := multiVal + "<<STDIN:>>"
+	if out.String() != wantOut {
+		t.Errorf("Exec output = %q, want %q", out.String(), wantOut)
+	}
+
+	execHostEnv, _ := os.ReadFile(execEnvDump)
+	for _, forbidden := range []string{"tcp://attacker.invalid:2375", "BEGIN KEY", "fgr_host_runner_secret"} {
+		if strings.Contains(string(execHostEnv), forbidden) {
+			t.Errorf("host docker exec env leaked %q", forbidden)
+		}
+	}
+	execArgs, _ := os.ReadFile(execArgsDump)
+	if strings.Contains(string(execArgs), "BEGIN KEY") {
+		t.Errorf("docker exec argv leaked multi-line secret")
+	}
+}
+
+func TestDockerExecutorRejectsInvalidEnv(t *testing.T) {
+	d := &dockerExecutor{
+		bin:   "docker",
+		name:  "forge-bad",
+		image: "alpine:3",
+		ws:    t.TempDir(),
+		env:   map[string]string{"BAD=KEY": "1"},
+	}
+	if err := d.Start(context.Background(), io.Discard); err == nil {
+		t.Fatal("expected error for invalid env key")
+	}
+
+	d.env = map[string]string{"GOOD": "has\x00nul"}
+	if err := d.Start(context.Background(), io.Discard); err == nil {
+		t.Fatal("expected error for NUL byte in env value")
+	}
+}
+
+func TestExportScriptPreservesSpecialChars(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available")
+	}
+	want := "line1\n'single' \"double\" $VAR `cmd` \\back\n\n"
+	c := exec.Command("sh", "-e", "-c", "eval \"$(cat)\"; exec </dev/null\nprintf '%s' \"$K\"")
+	c.Stdin = strings.NewReader(exportScript(map[string]string{"K": want}))
+	got, err := c.Output()
+	if err != nil {
+		t.Fatalf("sh: %v", err)
+	}
+	if string(got) != want {
+		t.Errorf("got %q, want %q", string(got), want)
+	}
+}

@@ -194,6 +194,14 @@ func (p *Pipeline) validate() error {
 	if len(p.Jobs) == 0 {
 		return fmt.Errorf("pipeline has no jobs")
 	}
+	for k, v := range p.Env {
+		if err := ValidEnvName(k); err != nil {
+			return fmt.Errorf("pipeline env: %w", err)
+		}
+		if strings.IndexByte(v, 0) >= 0 {
+			return fmt.Errorf("pipeline env %q: value contains NUL byte", k)
+		}
+	}
 	if p.On != nil {
 		for i := range p.On.Schedule {
 			if err := p.On.Schedule[i].compile(); err != nil {
@@ -213,6 +221,24 @@ func (p *Pipeline) validate() error {
 		}
 		if len(j.Steps) == 0 {
 			return fmt.Errorf("job %q: at least one step is required", k)
+		}
+		for ek, ev := range j.Env {
+			if err := ValidEnvName(ek); err != nil {
+				return fmt.Errorf("job %q env: %w", k, err)
+			}
+			if strings.IndexByte(ev, 0) >= 0 {
+				return fmt.Errorf("job %q env %q: value contains NUL byte", k, ek)
+			}
+		}
+		for mk, mvs := range j.Matrix {
+			if err := ValidEnvName("MATRIX_" + strings.ToUpper(strings.ReplaceAll(mk, "-", "_"))); err != nil {
+				return fmt.Errorf("job %q matrix key %q: %w", k, mk, err)
+			}
+			for _, mv := range mvs {
+				if strings.IndexByte(mv, 0) >= 0 {
+					return fmt.Errorf("job %q matrix %q: value contains NUL byte", k, mk)
+				}
+			}
 		}
 		for _, n := range j.Needs {
 			if _, ok := p.Jobs[n]; !ok {

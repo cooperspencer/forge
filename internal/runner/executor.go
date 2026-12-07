@@ -10,6 +10,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/cooperspencer/forge/internal/ci"
 )
 
 // executor runs job steps in some environment.
@@ -56,22 +58,99 @@ type dockerExecutor struct {
 	bin, name, image, ws, network string
 	socket                        string // host Docker socket to mount, if any
 	env                           map[string]string
+	multi                         map[string]string // env vars containing CR/LF, passed via exec stdin
 	started                       bool
 }
 
+// cmd builds a host docker CLI command with a clean host environment. Job
+// environment variables must NEVER be added to the host docker process's
+// environment (otherwise a pipeline could set DOCKER_HOST, DOCKER_CONFIG,
+// LD_PRELOAD, PATH, etc. for the host CLI).
 func (d *dockerExecutor) cmd(ctx context.Context, args ...string) *exec.Cmd {
 	c := exec.CommandContext(ctx, d.bin, args...)
-	// Values are passed through the docker CLI's environment (`-e NAME`),
-	// so secrets never appear in process listings.
-	c.Env = append(os.Environ(), envList(d.env, true)...)
+	c.Env = hostEnv()
 	return c
 }
 
+// partitionEnv validates env keys/values and splits single-line entries (safe
+// for `docker run --env-file`) from multi-line entries (which contain CR or LF
+// and would be split by --env-file).
+func partitionEnv(env map[string]string) (single, multi map[string]string, err error) {
+	single = make(map[string]string, len(env))
+	multi = map[string]string{}
+	for k, v := range env {
+		if err := ci.ValidEnvName(k); err != nil {
+			return nil, nil, err
+		}
+		if strings.IndexByte(v, 0) >= 0 {
+			return nil, nil, fmt.Errorf("environment variable %q contains NUL byte", k)
+		}
+		if strings.ContainsAny(v, "\r\n") {
+			multi[k] = v
+		} else {
+			single[k] = v
+		}
+	}
+	return single, multi, nil
+}
+
+// writeEnvFile writes single-line KEY=VALUE entries to a private (0600) temp
+// file for `docker run --env-file`, keeping secrets out of argv and host env.
+func writeEnvFile(env map[string]string) (string, error) {
+	f, err := os.CreateTemp("", "forge-env-*")
+	if err != nil {
+		return "", err
+	}
+	path := f.Name()
+	var b strings.Builder
+	for _, kv := range envList(env, true) {
+		b.WriteString(kv)
+		b.WriteByte('\n')
+	}
+	if _, err := f.WriteString(b.String()); err != nil {
+		f.Close()
+		os.Remove(path)
+		return "", err
+	}
+	if err := f.Close(); err != nil {
+		os.Remove(path)
+		return "", err
+	}
+	return path, nil
+}
+
+// exportScript renders multi-line environment variables as POSIX shell exports
+// piped on stdin to `docker exec -i`, keeping secrets out of argv and host env.
+func exportScript(env map[string]string) string {
+	keys := make([]string, 0, len(env))
+	for k := range env {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	var b strings.Builder
+	for _, k := range keys {
+		b.WriteString("export ")
+		b.WriteString(k)
+		b.WriteString("='")
+		b.WriteString(strings.ReplaceAll(env[k], "'", `'\''`))
+		b.WriteString("'\n")
+	}
+	// Trailing no-op ensures $(cat) does not strip trailing newlines inside values.
+	b.WriteString(":\n")
+	return b.String()
+}
+
 func (d *dockerExecutor) Start(ctx context.Context, out io.Writer) error {
+	single, multi, err := partitionEnv(d.env)
+	if err != nil {
+		return fmt.Errorf("invalid environment: %w", err)
+	}
+	d.multi = multi
+
 	// pull explicitly so progress is visible in the log
-	if err := exec.CommandContext(ctx, d.bin, "image", "inspect", d.image).Run(); err != nil {
+	if err := d.cmd(ctx, "image", "inspect", d.image).Run(); err != nil {
 		fmt.Fprintf(out, "%spulling %s…%s\n", cDim, d.image, cReset)
-		pull := exec.CommandContext(ctx, d.bin, "pull", "-q", d.image)
+		pull := d.cmd(ctx, "pull", "-q", d.image)
 		pull.Stdout, pull.Stderr = out, out
 		if err := pull.Run(); err != nil {
 			return fmt.Errorf("pull %s: %w", d.image, err)
@@ -85,8 +164,13 @@ func (d *dockerExecutor) Start(ctx context.Context, out io.Writer) error {
 	if d.socket != "" {
 		args = append(args, "-v", d.socket+":/var/run/docker.sock")
 	}
-	for _, k := range envList(d.env, false) {
-		args = append(args, "-e", k)
+	if len(single) > 0 {
+		envPath, err := writeEnvFile(single)
+		if err != nil {
+			return fmt.Errorf("write env file: %w", err)
+		}
+		defer os.Remove(envPath)
+		args = append(args, "--env-file", envPath)
 	}
 	args = append(args, d.image, "-c", "trap 'exit 0' TERM; while :; do sleep 3600 & wait $!; done")
 	c := d.cmd(ctx, args...)
@@ -98,11 +182,17 @@ func (d *dockerExecutor) Start(ctx context.Context, out io.Writer) error {
 }
 
 func (d *dockerExecutor) Exec(ctx context.Context, script string, out io.Writer) (int, error) {
-	c := d.cmd(ctx, "exec", d.name, "sh", "-e", "-c", script)
+	var c *exec.Cmd
+	if len(d.multi) > 0 {
+		c = d.cmd(ctx, "exec", "-i", d.name, "sh", "-e", "-c", "eval \"$(cat)\"; exec </dev/null\n"+script)
+		c.Stdin = strings.NewReader(exportScript(d.multi))
+	} else {
+		c = d.cmd(ctx, "exec", d.name, "sh", "-e", "-c", script)
+	}
 	c.Stdout, c.Stderr = out, out
 	// on cancellation kill the container so exec returns promptly
 	c.Cancel = func() error {
-		exec.Command(d.bin, "kill", d.name).Run()
+		d.cmd(context.Background(), "kill", d.name).Run()
 		return c.Process.Kill()
 	}
 	c.WaitDelay = 10 * time.Second
@@ -112,7 +202,7 @@ func (d *dockerExecutor) Exec(ctx context.Context, script string, out io.Writer)
 func (d *dockerExecutor) Fix(ctx context.Context) {
 	if d.started {
 		uid, gid := os.Getuid(), os.Getgid()
-		exec.CommandContext(ctx, d.bin, "exec", d.name, "chown", "-R", fmt.Sprintf("%d:%d", uid, gid), "/workspace").Run()
+		d.cmd(ctx, "exec", d.name, "chown", "-R", fmt.Sprintf("%d:%d", uid, gid), "/workspace").Run()
 	}
 }
 
@@ -123,8 +213,8 @@ func (d *dockerExecutor) Stop() {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	// files written by root inside the container: remove them from inside
-	exec.CommandContext(ctx, d.bin, "exec", d.name, "sh", "-c", "rm -rf /workspace/* /workspace/.[!.]* /workspace/..?* 2>/dev/null; true").Run()
-	exec.CommandContext(ctx, d.bin, "rm", "-f", d.name).Run()
+	d.cmd(ctx, "exec", d.name, "sh", "-c", "rm -rf /workspace/* /workspace/.[!.]* /workspace/..?* 2>/dev/null; true").Run()
+	d.cmd(ctx, "rm", "-f", d.name).Run()
 }
 
 // ---------------------------------------------------------------- shell
