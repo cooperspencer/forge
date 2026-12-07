@@ -77,8 +77,9 @@ func (s *Server) logging(h http.Handler) http.Handler {
 // ---------------------------------------------------------------- auth
 
 type principal struct {
-	user  *store.User
-	jobID int64 // non-zero for job-scoped clone tokens
+	user       *store.User
+	jobID      int64 // non-zero for job-scoped clone tokens
+	jobAttempt int
 }
 
 // authenticate accepts `Authorization: Bearer <token>` or HTTP Basic with the
@@ -95,8 +96,8 @@ func (s *Server) authenticate(r *http.Request) (principal, error) {
 		return principal{}, nil
 	}
 	if user == "forge-job" {
-		if id, ok := s.F.VerifyJobToken(tok); ok {
-			return principal{jobID: id}, nil
+		if id, attempt, ok := s.F.VerifyJobToken(tok); ok {
+			return principal{jobID: id, jobAttempt: attempt}, nil
 		}
 		return principal{}, errors.New("invalid job token")
 	}
@@ -167,8 +168,8 @@ func (s *Server) serveGit(w http.ResponseWriter, r *http.Request, full, rest str
 	}
 	var repo *store.Repo
 	if pr.jobID != 0 {
-		// job tokens: read-only, only for the job's repository, only while running
-		repo, err = s.jobRepo(ctx, pr.jobID)
+		// job tokens: read-only, only for the job's repository, only while that attempt runs
+		repo, err = s.jobRepo(ctx, pr.jobID, pr.jobAttempt)
 		if err == nil && (push || !strings.EqualFold(repo.FullName(), full)) {
 			err = forge.ErrForbidden
 		}
@@ -234,7 +235,11 @@ func (s *Server) serveGit(w http.ResponseWriter, r *http.Request, full, rest str
 		},
 		InheritEnv: []string{"PATH", "HOME"},
 	}
-	gitCfg := []string{"receive.hideRefs=refs/pull", "http.receivepack=true"}
+	receivePack := "false"
+	if push {
+		receivePack = "true"
+	}
+	gitCfg := []string{"receive.hideRefs=refs/pull", "http.receivepack=" + receivePack}
 	if push && !isWiki && pr.user != nil {
 		cfg, env := s.F.PushHook(ctx, pr.user, repo) // branch protection
 		gitCfg = append(gitCfg, cfg...)
@@ -265,9 +270,9 @@ func (s *Server) serveGit(w http.ResponseWriter, r *http.Request, full, rest str
 	h.ServeHTTP(w, r)
 }
 
-func (s *Server) jobRepo(ctx context.Context, jobID int64) (*store.Repo, error) {
+func (s *Server) jobRepo(ctx context.Context, jobID int64, attempt int) (*store.Repo, error) {
 	j, err := s.F.Store.JobByID(ctx, jobID)
-	if err != nil || j.Status != store.StatusRunning {
+	if err != nil || j.Status != store.StatusRunning || j.Attempt != attempt {
 		return nil, forge.ErrForbidden
 	}
 	run, err := s.F.Store.RunByID(ctx, j.RunID)

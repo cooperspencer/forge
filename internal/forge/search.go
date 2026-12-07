@@ -14,6 +14,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/cooperspencer/forge/internal/gitx"
 	"github.com/cooperspencer/forge/internal/store"
 )
 
@@ -305,7 +306,7 @@ func (f *Forge) grepRepo(ctx context.Context, r *store.Repo, q CodeQuery) ([]Cod
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	c := exec.CommandContext(ctx, "git", args...)
-	c.Env = append(c.Environ(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0")
+	c.Env = append(gitx.CleanEnv(), "LC_ALL=C", "GIT_TERMINAL_PROMPT=0")
 	out, err := c.StdoutPipe()
 	if err != nil {
 		return nil, false

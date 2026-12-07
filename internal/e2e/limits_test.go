@@ -96,4 +96,36 @@ func TestResourceLimitsHTTP(t *testing.T) {
 	if resp.StatusCode != http.StatusRequestEntityTooLarge {
 		t.Errorf("OCI monolithic upload >1MiB = %d, want 413", resp.StatusCode)
 	}
+
+	// 5. GET /collaborators requires repo admin (anonymous -> 401, non-admin -> 403, admin -> 200).
+	resp, err = http.Get(e.srv.URL + "/api/v1/repos/admin/app/collaborators")
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusUnauthorized {
+		t.Errorf("anonymous GET /collaborators = %d, want 401", resp.StatusCode)
+	}
+	bob, _ := f.Store.CreateUser(ctx, "bob", false, false)
+	bobTok, _ := f.Store.CreateAccessToken(ctx, bob.ID, "bob")
+	req, _ = http.NewRequest("GET", e.srv.URL+"/api/v1/repos/admin/app/collaborators", nil)
+	req.Header.Set("Authorization", "Bearer "+bobTok)
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusForbidden {
+		t.Errorf("non-admin GET /collaborators = %d, want 403", resp.StatusCode)
+	}
+	req, _ = http.NewRequest("GET", e.srv.URL+"/api/v1/repos/admin/app/collaborators", nil)
+	req.Header.Set("Authorization", "Bearer "+e.token)
+	resp, err = http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		t.Errorf("admin GET /collaborators = %d, want 200", resp.StatusCode)
+	}
 }

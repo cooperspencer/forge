@@ -256,37 +256,55 @@ func TestJobTokenPackages(t *testing.T) {
 	tok, _ := f.Store.CreateRunner(ctx, "r", []string{"x"})
 	rn, _ := f.Store.RunnerByToken(ctx, tok)
 
-	start := func(fork bool) int64 {
+	start := func(fork bool) (int64, int, int64) {
 		spec, _ := json.Marshal(ci.JobSpec{Key: "j", Name: "j", Image: "x", Fork: fork})
-		if _, err := f.Store.CreateRun(ctx, &store.Run{RepoID: repo.ID, Pipeline: "p", Trigger: "push", Ref: "refs/heads/main", SHA: "abc"}, e.admin.ID,
-			[]store.NewJob{{Key: "j", Name: "j", Spec: string(spec)}}); err != nil {
+		run, err := f.Store.CreateRun(ctx, &store.Run{RepoID: repo.ID, Pipeline: "p", Trigger: "push", Ref: "refs/heads/main", SHA: "abc"}, e.admin.ID,
+			[]store.NewJob{{Key: "j", Name: "j", Spec: string(spec)}})
+		if err != nil {
 			t.Fatal(err)
 		}
 		j, err := f.Store.ClaimJob(ctx, rn.ID, []string{"x"})
 		if err != nil {
 			t.Fatal(err)
 		}
-		return j.ID
+		return j.ID, j.Attempt, run.ID
 	}
-	put := func(jobID int64, path string) int {
-		c := &reg{t: t, base: e.srv.URL, user: "forge-job", pass: f.JobToken(jobID)}
+	put := func(jobID int64, attempt int, path string) int {
+		c := &reg{t: t, base: e.srv.URL, user: "forge-job", pass: f.JobToken(jobID, attempt)}
 		resp, _ := c.do("PUT", path, []byte("data"), nil)
 		return resp.StatusCode
 	}
 
-	job := start(false)
-	if code := put(job, "/api/packages/admin/generic/app/1/f"); code != 201 {
+	job, attempt, runID := start(false)
+	if code := put(job, attempt, "/api/packages/admin/generic/app/1/f"); code != 201 {
 		t.Errorf("job push to own repo's package: %d", code)
 	}
-	if code := put(job, "/api/packages/admin/generic/other/1/f"); code != 403 {
+	if code := put(job, attempt, "/api/packages/admin/generic/other/1/f"); code != 403 {
 		t.Errorf("job push to another repo's package: %d", code)
 	}
-	f.Store.FinishJob(ctx, job, store.StatusSuccess, 0)
-	if code := put(job, "/api/packages/admin/generic/app/2/f"); code != 401 {
+	f.Store.FinishJob(ctx, job, store.StatusFailure, 1)
+	if code := put(job, attempt, "/api/packages/admin/generic/app/2/f"); code != 401 {
 		t.Errorf("job token after the job finished: %d", code)
 	}
-	forkJob := start(true)
-	if code := put(forkJob, "/api/packages/admin/generic/app/3/f"); code != 403 {
+	// Retry the job: attempt increments, so the attempt-1 token must stay rejected
+	// while the new attempt-2 token works.
+	if err := f.Store.ResetJobsForRetry(ctx, runID, false); err != nil {
+		t.Fatal(err)
+	}
+	retried, err := f.Store.ClaimJob(ctx, rn.ID, []string{"x"})
+	if err != nil || retried.ID != job || retried.Attempt != attempt+1 {
+		t.Fatalf("retried job = %+v, %v", retried, err)
+	}
+	if code := put(job, attempt, "/api/packages/admin/generic/app/2/f"); code != 401 {
+		t.Errorf("attempt-1 token accepted during attempt 2: %d", code)
+	}
+	if code := put(retried.ID, retried.Attempt, "/api/packages/admin/generic/app/2/f"); code != 201 {
+		t.Errorf("attempt-2 token rejected during attempt 2: %d", code)
+	}
+	f.Store.FinishJob(ctx, retried.ID, store.StatusSuccess, 0)
+
+	forkJob, forkAttempt, _ := start(true)
+	if code := put(forkJob, forkAttempt, "/api/packages/admin/generic/app/3/f"); code != 403 {
 		t.Errorf("fork PR job pushed a package: %d", code)
 	}
 }

@@ -206,7 +206,7 @@ func (x *repoCollabCmd) Run(c *CLI) error {
 	if (x.User == "") != (x.Role == "") {
 		return errUsage
 	}
-	r, err := c.repo(x.Repo, store.AccessRead)
+	r, err := c.repo(x.Repo, store.AccessAdmin)
 	if err != nil {
 		return err
 	}
@@ -221,9 +221,6 @@ func (x *repoCollabCmd) Run(c *CLI) error {
 			fmt.Fprintf(w, "%s\t%s\n", cb.User.Name, cb.Role)
 		}
 		return w.Flush()
-	}
-	if c.F.AccessLevel(c.Ctx, c.User, r) < store.AccessAdmin {
-		return forge.ErrForbidden
 	}
 	u, err := c.F.Store.UserByName(c.Ctx, x.User)
 	if err != nil {

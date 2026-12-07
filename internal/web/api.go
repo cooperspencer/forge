@@ -752,7 +752,10 @@ func (s *Server) getRaw(w http.ResponseWriter, r *http.Request, u *store.User) e
 }
 
 func (s *Server) listCollabs(w http.ResponseWriter, r *http.Request, u *store.User) error {
-	rp, err := s.repo(r, u, store.AccessRead)
+	if err := needUser(u); err != nil {
+		return err
+	}
+	rp, err := s.repo(r, u, store.AccessAdmin)
 	if err != nil {
 		return err
 	}

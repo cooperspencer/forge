@@ -48,9 +48,23 @@ type Repo struct {
 
 func Open(path string) *Repo { return &Repo{Path: path} }
 
+// CleanEnv returns os.Environ() with server/runner secrets stripped so git
+// subprocesses and hooks cannot read FORGE_SECRET_KEY or runner credentials.
+func CleanEnv() []string {
+	env := os.Environ()
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "FORGE_SECRET_") || strings.HasPrefix(kv, "FORGE_RUNNER_") {
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
 func (r *Repo) cmd(ctx context.Context, args ...string) *exec.Cmd {
 	c := exec.CommandContext(ctx, "git", append([]string{"--git-dir", r.Path}, args...)...)
-	c.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
+	c.Env = append(CleanEnv(), "GIT_TERMINAL_PROMPT=0", "LC_ALL=C")
 	return c
 }
 
@@ -84,9 +98,8 @@ func Init(ctx context.Context, path, defaultBranch string) (*Repo, error) {
 	}
 	r := Open(path)
 	// Allow uploadpack to serve arbitrary reachable SHAs (needed for runners
-	// fetching PR heads) and enable the http backend.
+	// fetching PR heads). http.receivepack is enabled per-request only for pushes.
 	r.run(ctx, nil, "config", "uploadpack.allowReachableSHA1InWant", "true")
-	r.run(ctx, nil, "config", "http.receivepack", "true")
 	return r, nil
 }
 
@@ -101,7 +114,6 @@ func Clone(ctx context.Context, src, dst string) (*Repo, error) {
 	}
 	r := Open(dst)
 	r.run(ctx, nil, "config", "uploadpack.allowReachableSHA1InWant", "true")
-	r.run(ctx, nil, "config", "http.receivepack", "true")
 	return r, nil
 }
 

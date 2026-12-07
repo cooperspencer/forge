@@ -203,26 +203,75 @@ func (r *Runner) claim(ctx context.Context) (*ci.JobPayload, error) {
 
 // ---------------------------------------------------------------- log shipping
 
-// logShipper batches output and POSTs it to the server, masking secrets.
+// logShipper batches output and POSTs it to the server, masking secrets
+// across chunk boundaries and individual lines of multi-line secrets.
 type logShipper struct {
-	r     *Runner
-	jobID int64
-	mu    sync.Mutex
-	buf   bytes.Buffer
-	mask  []string
-	done  chan struct{}
-	wg    sync.WaitGroup
+	r       *Runner
+	jobID   int64
+	mu      sync.Mutex
+	buf     bytes.Buffer
+	flushMu sync.Mutex
+	tail    string // buffered suffix that may be a prefix of a secret
+	mask    []string
+	done    chan struct{}
+	wg      sync.WaitGroup
+}
+
+func buildMaskPatterns(secrets map[string]string) []string {
+	seen := map[string]bool{}
+	var masks []string
+	add := func(s string) {
+		if len(s) >= 3 && !seen[s] {
+			seen[s] = true
+			masks = append(masks, s)
+		}
+	}
+	for _, v := range secrets {
+		add(v)
+		if strings.ContainsAny(v, "\r\n") {
+			norm := strings.ReplaceAll(v, "\r\n", "\n")
+			add(norm)
+			for _, line := range strings.Split(norm, "\n") {
+				line = strings.TrimRight(line, "\r")
+				if len(strings.TrimSpace(line)) >= 3 {
+					add(line)
+				}
+			}
+		}
+	}
+	// longest first so overlapping and multi-line secrets are fully masked
+	sort.Slice(masks, func(i, j int) bool { return len(masks[i]) > len(masks[j]) })
+	return masks
+}
+
+// maskStreaming masks complete secret occurrences in data and, unless final is
+// true, holds back the longest suffix that is a proper prefix of any secret so
+// secrets split across flush boundaries cannot leak.
+func maskStreaming(data string, masks []string, final bool) (emit, keep string) {
+	for _, m := range masks {
+		data = strings.ReplaceAll(data, m, "***")
+	}
+	if final || len(masks) == 0 || len(data) == 0 {
+		return data, ""
+	}
+	keepLen := 0
+	for _, m := range masks {
+		maxK := len(m) - 1
+		if maxK > len(data) {
+			maxK = len(data)
+		}
+		for k := maxK; k > keepLen; k-- {
+			if data[len(data)-k] == m[0] && strings.HasPrefix(m, data[len(data)-k:]) {
+				keepLen = k
+				break
+			}
+		}
+	}
+	return data[:len(data)-keepLen], data[len(data)-keepLen:]
 }
 
 func newLogShipper(r *Runner, jobID int64, secrets map[string]string) *logShipper {
-	l := &logShipper{r: r, jobID: jobID, done: make(chan struct{})}
-	for _, v := range secrets {
-		if len(v) >= 3 {
-			l.mask = append(l.mask, v)
-		}
-	}
-	// longest first so overlapping secrets are fully masked
-	sort.Slice(l.mask, func(i, j int) bool { return len(l.mask[i]) > len(l.mask[j]) })
+	l := &logShipper{r: r, jobID: jobID, mask: buildMaskPatterns(secrets), done: make(chan struct{})}
 	l.wg.Add(1)
 	go l.loop()
 	return l
@@ -234,28 +283,34 @@ func (l *logShipper) Write(p []byte) (int, error) {
 	big := l.buf.Len() > 64<<10
 	l.mu.Unlock()
 	if big {
-		l.flush()
+		l.flush(false)
 	}
 	return len(p), nil
 }
 
 func (l *logShipper) Printf(format string, a ...any) { fmt.Fprintf(l, format, a...) }
 
-func (l *logShipper) flush() {
+func (l *logShipper) flush(final bool) {
+	l.flushMu.Lock()
+	defer l.flushMu.Unlock()
 	l.mu.Lock()
-	if l.buf.Len() == 0 {
+	if l.buf.Len() == 0 && (!final || len(l.tail) == 0) {
 		l.mu.Unlock()
 		return
 	}
-	data := l.buf.String()
+	data := l.tail + l.buf.String()
 	l.buf.Reset()
 	l.mu.Unlock()
-	for _, m := range l.mask {
-		data = strings.ReplaceAll(data, m, "***")
+	l.tail = ""
+
+	emit, keep := maskStreaming(data, l.mask, final)
+	l.tail = keep
+	if emit == "" {
+		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	if _, err := l.r.do(ctx, "POST", fmt.Sprintf("/api/v1/runner/jobs/%d/log", l.jobID), strings.NewReader(data), "text/plain", nil); err != nil {
+	if _, err := l.r.do(ctx, "POST", fmt.Sprintf("/api/v1/runner/jobs/%d/log", l.jobID), strings.NewReader(emit), "text/plain", nil); err != nil {
 		l.r.log.Warn().Err(err).Int64("job", l.jobID).Msg("log upload failed")
 	}
 }
@@ -267,9 +322,9 @@ func (l *logShipper) loop() {
 	for {
 		select {
 		case <-t.C:
-			l.flush()
+			l.flush(false)
 		case <-l.done:
-			l.flush()
+			l.flush(true)
 			return
 		}
 	}

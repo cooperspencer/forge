@@ -83,7 +83,7 @@ func (s *Server) lfsAuth(w http.ResponseWriter, r *http.Request, full string) (*
 		return deny(errUnauthorized)
 	}
 	if pr.jobID != 0 {
-		repo, err := s.jobRepo(ctx, pr.jobID)
+		repo, err := s.jobRepo(ctx, pr.jobID, pr.jobAttempt)
 		if err != nil || !strings.EqualFold(repo.FullName(), strings.TrimSuffix(strings.Trim(full, "/"), ".git")) {
 			return deny(forge.ErrForbidden)
 		}

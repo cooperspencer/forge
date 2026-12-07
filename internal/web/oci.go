@@ -45,10 +45,10 @@ func (s *Server) pkgActor(r *http.Request) (forge.PkgActor, error) {
 	}
 	ctx := r.Context()
 	j, err := s.F.Store.JobByID(ctx, pr.jobID)
-	if err != nil || j.Status != store.StatusRunning {
+	if err != nil || j.Status != store.StatusRunning || j.Attempt != pr.jobAttempt {
 		return forge.PkgActor{}, errors.New("job token is only valid while the job runs")
 	}
-	repo, err := s.jobRepo(ctx, pr.jobID)
+	repo, err := s.jobRepo(ctx, pr.jobID, pr.jobAttempt)
 	if err != nil {
 		return forge.PkgActor{}, err
 	}

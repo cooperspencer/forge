@@ -201,21 +201,15 @@ func (f *Forge) UserForKey(ctx context.Context, pk gossh.PublicKey) (*store.User
 
 // Register creates an account bound to pk (self-service signup).
 func (f *Forge) Register(ctx context.Context, name string, pk gossh.PublicKey) (*store.User, error) {
-	n, _ := f.Store.CountUsers(ctx)
-	if !f.Cfg.AllowRegistration && n > 0 {
-		return nil, fmt.Errorf("registration is disabled; ask an administrator to add your key")
+	if pk == nil {
+		return nil, fmt.Errorf("SSH public key is required")
 	}
-	// The very first user becomes the administrator.
-	u, err := f.Store.CreateUser(ctx, name, n == 0, false)
+	line := strings.TrimSpace(string(gossh.MarshalAuthorizedKey(pk)))
+	parsed, comment, err := ParseKey(line)
 	if err != nil {
 		return nil, err
 	}
-	line := string(gossh.MarshalAuthorizedKey(pk))
-	if err := f.AddKey(ctx, u, line); err != nil {
-		f.Store.DeleteUser(ctx, u.ID)
-		return nil, err
-	}
-	return u, nil
+	return f.Store.RegisterUser(ctx, name, comment, Fingerprint(parsed), line, f.Cfg.AllowRegistration)
 }
 
 func requireAdmin(u *store.User) error {
@@ -1047,25 +1041,34 @@ func (f *Forge) RerunRun(ctx context.Context, actor *store.User, r *store.Repo, 
 	return f.CI.Rerun(ctx, run.ID, failedOnly)
 }
 
-// JobToken returns a credential that lets a runner clone the job's repository
-// over HTTP while the job is running.
-func (f *Forge) JobToken(jobID int64) string {
+// JobToken returns a credential bound to a specific job execution attempt
+// that lets a runner clone the job's repository over HTTP while that attempt
+// is running.
+func (f *Forge) JobToken(jobID int64, attempt int) string {
 	m := hmac.New(sha256.New, f.secret)
-	fmt.Fprintf(m, "job:%d", jobID)
-	return fmt.Sprintf("%d.%s", jobID, hex.EncodeToString(m.Sum(nil)))
+	fmt.Fprintf(m, "job:%d:%d", jobID, attempt)
+	return fmt.Sprintf("%d.%d.%s", jobID, attempt, hex.EncodeToString(m.Sum(nil)))
 }
 
-// VerifyJobToken returns the job id if tok is valid.
-func (f *Forge) VerifyJobToken(tok string) (int64, bool) {
-	idStr, _, ok := strings.Cut(tok, ".")
+// VerifyJobToken returns the job id and attempt if tok is valid.
+func (f *Forge) VerifyJobToken(tok string) (int64, int, bool) {
+	idStr, rest, ok := strings.Cut(tok, ".")
 	if !ok {
-		return 0, false
+		return 0, 0, false
+	}
+	attStr, _, ok := strings.Cut(rest, ".")
+	if !ok {
+		return 0, 0, false
 	}
 	id, err := strconv.ParseInt(idStr, 10, 64)
-	if err != nil {
-		return 0, false
+	if err != nil || id <= 0 {
+		return 0, 0, false
 	}
-	return id, hmac.Equal([]byte(f.JobToken(id)), []byte(tok))
+	att, err := strconv.Atoi(attStr)
+	if err != nil || att <= 0 {
+		return 0, 0, false
+	}
+	return id, att, hmac.Equal([]byte(f.JobToken(id, att)), []byte(tok))
 }
 
 func (f *Forge) ArtifactDir(jobID int64) string {

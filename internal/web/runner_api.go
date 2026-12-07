@@ -166,7 +166,7 @@ func (s *Server) payload(ctx context.Context, j *store.Job) (*ci.JobPayload, err
 	}
 	return &ci.JobPayload{
 		JobID: j.ID, RunID: run.ID, RunNumber: run.Number, Repo: repo.FullName(),
-		CloneURL: s.F.Cfg.HTTPCloneURL(repo.FullName()), CloneUser: "forge-job", CloneToken: s.F.JobToken(j.ID), LFS: repo.LFS,
+		CloneURL: s.F.Cfg.HTTPCloneURL(repo.FullName()), CloneUser: "forge-job", CloneToken: s.F.JobToken(j.ID, j.Attempt), LFS: repo.LFS,
 		Ref: run.Ref, SHA: run.SHA, Spec: spec, Secrets: secrets, Env: env,
 	}, nil
 }

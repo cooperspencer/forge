@@ -266,7 +266,7 @@ func (s *shellExecutor) Exec(ctx context.Context, script string, out io.Writer) 
 func hostEnv() []string {
 	var out []string
 	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "FORGE_RUNNER_") {
+		if strings.HasPrefix(kv, "FORGE_RUNNER_") || strings.HasPrefix(kv, "FORGE_SECRET_") {
 			continue
 		}
 		out = append(out, kv)

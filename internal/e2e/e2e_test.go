@@ -444,12 +444,15 @@ func TestPermissions(t *testing.T) {
 	if err := f.Comment(ctx, bob, r, i, &store.Comment{Review: "approve"}); err == nil {
 		t.Error("author approved own PR")
 	}
-	// job tokens
-	tok := f.JobToken(42)
-	if id, ok := f.VerifyJobToken(tok); !ok || id != 42 {
+	// job tokens (bound to job id + attempt)
+	tok := f.JobToken(42, 1)
+	if id, att, ok := f.VerifyJobToken(tok); !ok || id != 42 || att != 1 {
 		t.Error("job token roundtrip")
 	}
-	if _, ok := f.VerifyJobToken("42.deadbeef"); ok {
+	if tok == f.JobToken(42, 2) {
+		t.Error("job token must differ across attempts")
+	}
+	if _, _, ok := f.VerifyJobToken("42.1.deadbeef"); ok {
 		t.Error("forged job token accepted")
 	}
 }

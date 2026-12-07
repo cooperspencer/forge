@@ -269,7 +269,7 @@ func (s *Server) git(sess ssh.Session, u *store.User, cmd []string) int {
 	args = append(args, strings.TrimPrefix(service, "git-"), path)
 	c := exec.CommandContext(ctx, "git", args...)
 	c.Stdin, c.Stdout, c.Stderr = sess, sess, stderr
-	c.Env = append(append(os.Environ(), "GIT_TERMINAL_PROMPT=0"), hookEnv...)
+	c.Env = append(append(gitx.CleanEnv(), "GIT_TERMINAL_PROMPT=0"), hookEnv...)
 	for _, e := range sess.Environ() {
 		if strings.HasPrefix(e, "GIT_PROTOCOL=") {
 			c.Env = append(c.Env, e)

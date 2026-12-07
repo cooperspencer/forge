@@ -157,6 +157,48 @@ func (s *Store) CreateUser(ctx context.Context, name string, admin, org bool) (*
 	return s.UserByID(ctx, id)
 }
 
+// RegisterUser atomically checks user count, creates the user (making the very
+// first non-org user a site admin), and attaches their initial SSH key in one
+// transaction so concurrent signups cannot race for admin or bypass
+// allowRegistration.
+func (s *Store) RegisterUser(ctx context.Context, name, title, fingerprint, pubkey string, allowRegistration bool) (*User, error) {
+	if err := ValidUserName(name); err != nil {
+		return nil, err
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	var n int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE is_org=0`).Scan(&n); err != nil {
+		return nil, err
+	}
+	if !allowRegistration && n > 0 {
+		return nil, fmt.Errorf("registration is disabled; ask an administrator to add your key")
+	}
+	ts := now()
+	res, err := tx.ExecContext(ctx, `INSERT INTO users(name, is_admin, is_org, created_at) VALUES (?,?,0,?)`, name, b2i(n == 0), ts)
+	if err != nil {
+		if strings.Contains(err.Error(), "UNIQUE") {
+			return nil, fmt.Errorf("name %q is taken", name)
+		}
+		return nil, err
+	}
+	uid, _ := res.LastInsertId()
+	if _, err := tx.ExecContext(ctx, `INSERT INTO ssh_keys(user_id, title, fingerprint, public_key, created_at) VALUES (?,?,?,?,?)`,
+		uid, title, fingerprint, pubkey, ts); err != nil {
+		if strings.Contains(err.Error(), "UNIQUE") {
+			return nil, fmt.Errorf("key is already registered")
+		}
+		return nil, err
+	}
+	if err := tx.Commit(); err != nil {
+		return nil, err
+	}
+	return s.UserByID(ctx, uid)
+}
+
 func (s *Store) UserByID(ctx context.Context, id int64) (*User, error) {
 	return scanUser(s.db.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id=?`, id))
 }

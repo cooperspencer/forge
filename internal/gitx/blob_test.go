@@ -83,3 +83,14 @@ func TestBlobBoundedAndStreamBlob(t *testing.T) {
 		t.Errorf("StreamBlob(missing) = %v (wrote %d), want ErrNotFound", err, buf.Len())
 	}
 }
+
+func TestCleanEnvStripsSecrets(t *testing.T) {
+	t.Setenv("FORGE_SECRET_KEY", "master-secret")
+	t.Setenv("FORGE_RUNNER_TOKEN", "fgr_secret")
+	t.Setenv("SAFE_KEEP_VAR", "ok")
+	for _, kv := range CleanEnv() {
+		if kv == "FORGE_SECRET_KEY=master-secret" || kv == "FORGE_RUNNER_TOKEN=fgr_secret" {
+			t.Errorf("CleanEnv leaked %q", kv)
+		}
+	}
+}
