@@ -53,7 +53,7 @@ func (s *repoState) summary() string {
 	if r.Private {
 		vis = st.StatusRun.Render("private")
 	}
-	line1 := " " + st.Crumb.Render(r.FullName()) + "  " + vis + "  " + st.Subtle.Render(s.ctx.Access(r).String()+" access")
+	line1 := " " + st.Title.Render(r.FullName()) + "  " + vis + "  " + st.Subtle.Render(s.ctx.Access(r).String()+" access")
 	if r.LFS {
 		line1 += "  " + st.Accent.Render("LFS")
 	}
@@ -71,8 +71,8 @@ func (s *repoState) summary() string {
 	if r.Mirror {
 		line2 += "   " + mirrorStatus(st, s.ctx, r)
 	}
-	line3 := " " + st.Command.Render("git clone "+s.ctx.F.Cfg.SSHCloneURL(r.FullName())) + st.Faint.Render("  or  ") + st.Command.Render(s.ctx.F.Cfg.HTTPCloneURL(r.FullName()))
-	return line1 + "\n" + line2 + "\n" + line3 + "\n" + st.TabSep.Render(strings.Repeat("─", max(s.page.w, 1)))
+	line3 := " " + st.Faint.Render("clone ") + st.Accent.Render(s.ctx.F.Cfg.SSHCloneURL(r.FullName())) + st.Faint.Render("  or  ") + st.Accent.Render(s.ctx.F.Cfg.HTTPCloneURL(r.FullName()))
+	return line1 + "\n" + line2 + "\n" + line3
 }
 
 func (s *repoState) globalKeys(k string) (tea.Cmd, bool) {
@@ -419,7 +419,7 @@ func (s *repoState) branchesTab() *Tab {
 			if runs, _ := f.Store.RunsForSHA(c, s.repo.ID, b.SHA); len(runs) > 0 {
 				icon = st.StatusIcon(runs[0].Status) + " "
 			}
-			rows = append(rows, Row{Cols: []string{mark, name, st.Hash.Render(shortSHA(b.SHA)), icon + b.Subject, st.Faint.Render(ago(b.When))}, Filter: b.Name, Data: b})
+			rows = append(rows, Row{Cols: []string{mark, name, st.Accent.Render(shortSHA(b.SHA)), icon + b.Subject, st.Faint.Render(ago(b.When))}, Filter: b.Name, Data: b})
 		}
 		return rows
 	}
@@ -473,7 +473,7 @@ func (s *repoState) tagsTab() *Tab {
 			if title, ok := released[tg.Name]; ok {
 				rel = st.StatusOK.Render("● ") + title
 			}
-			rows = append(rows, Row{Cols: []string{st.Label.Render(tg.Name), st.Hash.Render(shortSHA(tg.SHA)), tg.Subject, rel, st.Faint.Render(ago(tg.When))}, Filter: tg.Name, Data: tg})
+			rows = append(rows, Row{Cols: []string{st.Label.Render(tg.Name), st.Accent.Render(shortSHA(tg.SHA)), tg.Subject, rel, st.Faint.Render(ago(tg.When))}, Filter: tg.Name, Data: tg})
 		}
 		return rows
 	}

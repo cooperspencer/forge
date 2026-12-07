@@ -153,9 +153,7 @@ func (a *App) refreshUnread() {
 	}
 }
 
-// header: a blank line, the server badge and crumbs, a blank line;
-// footer: a blank line, the status bar, the key hints.
-const headerH, footerH = 3, 3
+const headerH, footerH = 2, 2
 
 func (a *App) contentSize() (int, int) {
 	h := a.h - headerH - footerH
@@ -364,7 +362,7 @@ func (a *App) View() string {
 		if t := p.Title(); t != "" {
 			c := st.Crumb.Render(t)
 			if i < len(a.stack)-1 {
-				c = st.Zone(fmt.Sprintf("crumb:%d", i), st.Subtle.Render(t))
+				c = st.Zone(fmt.Sprintf("crumb:%d", i), c)
 			}
 			crumbs = append(crumbs, c)
 		}
@@ -372,11 +370,24 @@ func (a *App) View() string {
 	if len(crumbs) > 3 {
 		crumbs = append([]string{st.Crumb.Render("…")}, crumbs[len(crumbs)-3:]...)
 	}
-	left := st.Zone("home", st.Brand.Render(a.ctx.F.Cfg.Name)) + "  " + strings.Join(crumbs, st.CrumbSep.Render(" › "))
-	if ansi.StringWidth(left) > a.w-2 {
-		left = ansi.Truncate(left, a.w-2, "…")
+	left := st.Zone("home", st.Brand.Render(a.ctx.F.Cfg.Name)) + " " + strings.Join(crumbs, st.CrumbSep.Render(" › "))
+	who := "anonymous"
+	if a.ctx.User != nil {
+		who = a.ctx.User.Name
+		if a.ctx.User.IsAdmin {
+			who += " (admin)"
+		}
 	}
-	header := "\n" + st.Header.Render(left) + "\n"
+	right := st.User.Render(who)
+	if a.unread > 0 {
+		right = st.Label.Render(fmt.Sprintf("● %d ", a.unread)) + right
+	}
+	gap := a.w - ansi.StringWidth(left) - ansi.StringWidth(right) - 2
+	if gap < 1 {
+		left = ansi.Truncate(left, a.w-ansi.StringWidth(right)-3, "…")
+		gap = 1
+	}
+	header := st.Header.Render(left+strings.Repeat(" ", gap)+right) + "\n" + st.Faint.Render(strings.Repeat("─", a.w))
 
 	w, h := a.contentSize()
 	var body string
@@ -387,65 +398,30 @@ func (a *App) View() string {
 	}
 	body = lipgloss.NewStyle().Width(w).Height(h).MaxHeight(h).MaxWidth(w).Render(body)
 
-	footer := "\n" + a.statusBar() + "\n" + a.helpLine()
-	return st.scan(header + "\n" + body + "\n" + footer)
-}
-
-// statusBar is soft-serve's segmented bar: the current screen, a toast (or
-// nothing), unread notifications and who is signed in.
-func (a *App) statusBar() string {
-	st := a.ctx.St
-	key := st.BarKey.Render(a.top().Title())
-	if t, ok := a.top().(interface{ ActiveTab() string }); ok && t.ActiveTab() != "" {
-		key = st.BarKey.Render(t.ActiveTab())
-	}
-	who := "anonymous"
-	if a.ctx.User != nil {
-		who = a.ctx.User.Name
-		if a.ctx.User.IsAdmin {
-			who += " (admin)"
+	// footer: toast or key hints
+	var foot string
+	if a.toast != "" {
+		if a.toastE {
+			foot = st.Error.Render("✗ " + a.toast)
+		} else {
+			foot = st.Status.Render("✓ " + a.toast)
 		}
-	}
-	right := st.BarUser.Render(who)
-	if a.unread > 0 {
-		right = st.BarInfo.Render(fmt.Sprintf("● %d unread", a.unread)) + right
-	}
-	space := a.w - 2 - ansi.StringWidth(key) - ansi.StringWidth(right)
-	var mid string
-	switch {
-	case a.toast != "" && a.toastE:
-		mid = st.Error.Render("✗ " + a.toast)
-	case a.toast != "":
-		mid = st.BarValue.Render(st.Status.Render("✓ " + a.toast))
-	}
-	if ansi.StringWidth(mid) > space {
-		mid = ansi.Truncate(mid, max(space, 0), "…")
-	}
-	if pad := space - ansi.StringWidth(mid); pad > 0 {
-		mid += st.BarValue.Padding(0).Render(strings.Repeat(" ", pad))
-	}
-	bar := key + mid + right
-	if ansi.StringWidth(bar) > a.w-2 {
-		bar = ansi.Truncate(bar, a.w-2, "")
-	}
-	return " " + bar
-}
-
-// helpLine lists the screen's keys, dim and separated by bullets; a click on
-// one presses it.
-func (a *App) helpLine() string {
-	st := a.ctx.St
-	keys := append(a.top().Keys(), Key{"?", "help"})
-	if len(a.stack) > 1 {
-		keys = append(keys, Key{"esc", "back"})
 	} else {
-		keys = append(keys, Key{"q", "quit"})
+		keys := append(a.top().Keys(), Key{"?", "help"})
+		if len(a.stack) > 1 {
+			keys = append(keys, Key{"esc", "back"})
+		} else {
+			keys = append(keys, Key{"q", "quit"})
+		}
+		var parts []string
+		for _, k := range keys {
+			parts = append(parts, st.KeyZone(k.Key, st.Key.Render(k.Key)+" "+st.KeyDesc.Render(k.Desc)))
+		}
+		foot = strings.Join(parts, st.Faint.Render(" · "))
 	}
-	var parts []string
-	for _, k := range keys {
-		parts = append(parts, st.KeyZone(k.Key, st.Key.Render(k.Key)+" "+st.KeyDesc.Render(k.Desc)))
-	}
-	return st.Footer.Render(ansi.Truncate(strings.Join(parts, st.KeySep.Render(" • ")), a.w-2, "…"))
+	foot = ansi.Truncate(foot, a.w-2, "…")
+	footer := st.Faint.Render(strings.Repeat("─", a.w)) + "\n" + st.Footer.Render(foot)
+	return st.scan(header + "\n" + body + "\n" + footer)
 }
 
 func (a *App) helpView(w, h int) string {
@@ -454,7 +430,7 @@ func (a *App) helpView(w, h int) string {
 		var b strings.Builder
 		b.WriteString(st.Title.Render(title) + "\n")
 		for _, k := range keys {
-			b.WriteString(fmt.Sprintf("  %s  %s\n", st.Label.Render(fmt.Sprintf("%-10s", k.Key)), st.Subtle.Render(k.Desc)))
+			b.WriteString(fmt.Sprintf("  %s  %s\n", st.Key.Render(fmt.Sprintf("%-10s", k.Key)), st.KeyDesc.Render(k.Desc)))
 		}
 		return b.String()
 	}
@@ -513,38 +489,36 @@ func (t *Tabs) View(st *Styles, w int) string {
 	render := func(numbers bool) []string {
 		var parts []string
 		for i, n := range t.Names {
-			label := st.Tab.Render(n)
-			if i == t.Active {
-				label = st.TabActive.Render(n)
-			}
+			label := n
 			if numbers && i < 10 { // digits 1-9 and 0 select the first ten tabs
-				label = st.TabNum.Render(fmt.Sprintf("%d ", (i+1)%10)) + label
+				label = fmt.Sprintf("%d %s", (i+1)%10, n)
 			}
-			if i > 0 {
-				label = st.TabSep.Render(" │ ") + label
+			if i == t.Active {
+				parts = append(parts, st.Zone(fmt.Sprintf("tab:%d", i), st.TabActive.Render(label)))
+			} else {
+				parts = append(parts, st.Zone(fmt.Sprintf("tab:%d", i), st.Tab.Render(label)))
 			}
-			parts = append(parts, st.Zone(fmt.Sprintf("tab:%d", i), label))
 		}
 		return parts
 	}
 	parts := render(true)
-	if width(parts)+1 > w {
+	if width(parts) > w {
 		parts = render(false)
 	}
 	// still too wide: drop tabs on the left until the active one fits
 	// (with room for the "‹" and "…" markers)
 	need := func(from int) int {
-		n := width(parts[from:t.Active+1]) + 2
+		n := width(parts[from:t.Active+1]) + 1
 		if from > 0 {
 			n++
 		}
 		return n
 	}
 	from := 0
-	for from < t.Active && width(parts)+1 > w && need(from) > w {
+	for from < t.Active && width(parts) > w && need(from) > w {
 		from++
 	}
-	line := " " + strings.Join(parts[from:], "")
+	line := strings.Join(parts[from:], "")
 	if from > 0 {
 		line = st.Faint.Render("‹") + line
 	}

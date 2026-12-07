@@ -24,10 +24,8 @@ type Styles struct {
 	frameKeys []string
 
 	App, Header, Brand, Crumb, CrumbSep, User                  lipgloss.Style
-	Footer, Key, KeyDesc, KeySep, Status, Error                lipgloss.Style
-	BarKey, BarValue, BarInfo, BarUser                         lipgloss.Style
-	Tab, TabActive, TabSep, TabNum                             lipgloss.Style
-	SelBar, SelText, Command, Hash                             lipgloss.Style
+	Footer, Key, KeyDesc, Status, Error                        lipgloss.Style
+	Tab, TabActive, TabBar                                     lipgloss.Style
 	Title, Subtle, Faint, Bold, Accent, Box, BoxFocus          lipgloss.Style
 	Selected, SelectedBlur, Row, ColHeader                     lipgloss.Style
 	Add, Del, Hunk, FileHdr                                    lipgloss.Style
@@ -37,32 +35,19 @@ type Styles struct {
 	Heat                                                       [heatmap.Levels]lipgloss.Style // activity graph shades
 }
 
-// The palette follows soft-serve's: pink highlights, a purple server badge,
-// teal tabs and dim grays for everything secondary.
 var (
-	cAccent  = lipgloss.AdaptiveColor{Light: "162", Dark: "212"} // pink: keys, labels, the selection
-	cAccent2 = lipgloss.AdaptiveColor{Light: "31", Dark: "36"}   // teal: active tab, links
-	cText    = lipgloss.AdaptiveColor{Light: "235", Dark: "252"}
-	cSubtle  = lipgloss.AdaptiveColor{Light: "243", Dark: "243"}
-	cFaint   = lipgloss.AdaptiveColor{Light: "247", Dark: "241"}
-	cBorder  = lipgloss.AdaptiveColor{Light: "250", Dark: "238"}
-	cFocus   = lipgloss.AdaptiveColor{Light: "62", Dark: "62"}   // focused border
-	cSelBar  = lipgloss.AdaptiveColor{Light: "169", Dark: "176"} // ┃ left of the selected row
-	cSelBg   = lipgloss.AdaptiveColor{Light: "225", Dark: "53"}  // chosen form option
-	cGreen   = lipgloss.AdaptiveColor{Light: "28", Dark: "42"}
-	cRed     = lipgloss.AdaptiveColor{Light: "160", Dark: "203"}
-	cYellow  = lipgloss.AdaptiveColor{Light: "136", Dark: "185"}
-	cBlue    = lipgloss.AdaptiveColor{Light: "26", Dark: "75"}
-	cCommand = lipgloss.AdaptiveColor{Light: "132", Dark: "168"} // clone commands
-
-	// status bar segments
-	cBarKeyBg  = lipgloss.Color("206")
-	cBarKeyFg  = lipgloss.Color("228")
-	cBarValBg  = lipgloss.AdaptiveColor{Light: "254", Dark: "235"}
-	cBarValFg  = lipgloss.AdaptiveColor{Light: "240", Dark: "243"}
-	cBarInfoBg = lipgloss.Color("212")
-	cBarUserBg = lipgloss.Color("62")
-	cBarLight  = lipgloss.Color("230")
+	cAccent  = lipgloss.AdaptiveColor{Light: "#6D28D9", Dark: "#A78BFA"}
+	cAccent2 = lipgloss.AdaptiveColor{Light: "#0E7490", Dark: "#67E8F9"}
+	cText    = lipgloss.AdaptiveColor{Light: "#1F2937", Dark: "#E5E7EB"}
+	cSubtle  = lipgloss.AdaptiveColor{Light: "#6B7280", Dark: "#9CA3AF"}
+	cFaint   = lipgloss.AdaptiveColor{Light: "#9CA3AF", Dark: "#6B7280"}
+	cBorder  = lipgloss.AdaptiveColor{Light: "#D1D5DB", Dark: "#374151"}
+	cSelBg   = lipgloss.AdaptiveColor{Light: "#EDE9FE", Dark: "#2E1065"}
+	cSelBg2  = lipgloss.AdaptiveColor{Light: "#F3F4F6", Dark: "#1F2937"}
+	cGreen   = lipgloss.AdaptiveColor{Light: "#15803D", Dark: "#4ADE80"}
+	cRed     = lipgloss.AdaptiveColor{Light: "#B91C1C", Dark: "#F87171"}
+	cYellow  = lipgloss.AdaptiveColor{Light: "#A16207", Dark: "#FACC15"}
+	cBlue    = lipgloss.AdaptiveColor{Light: "#1D4ED8", Dark: "#60A5FA"}
 
 	// activity graph, from no contributions to the most
 	cHeat = [heatmap.Levels]lipgloss.AdaptiveColor{
@@ -79,48 +64,38 @@ func NewStyles(r *lipgloss.Renderer) *Styles {
 	ns := r.NewStyle
 	s.App = ns().Foreground(cText)
 	s.Header = ns().Padding(0, 1)
-	s.Brand = ns().Bold(true).Foreground(lipgloss.Color("229")).Background(lipgloss.Color("57")).Padding(0, 1)
-	s.Crumb = ns().Foreground(cAccent).Bold(true)
+	s.Brand = ns().Bold(true).Foreground(lipgloss.Color("#FFFFFF")).Background(cAccent).Padding(0, 1)
+	s.Crumb = ns().Foreground(cText).Bold(true)
 	s.CrumbSep = ns().Foreground(cFaint)
 	s.User = ns().Foreground(cSubtle)
-	s.Footer = ns().Padding(0, 1)
-	s.Key = ns().Foreground(cSubtle)
-	s.KeyDesc = ns().Foreground(cFaint)
-	s.KeySep = ns().Foreground(cBorder)
-	s.Status = ns().Foreground(cGreen).Background(cBarValBg)
-	s.Error = ns().Foreground(cBarLight).Background(lipgloss.Color("204")).Bold(true).Padding(0, 1)
-	s.BarKey = ns().Bold(true).Padding(0, 1).Foreground(cBarKeyFg).Background(cBarKeyBg)
-	s.BarValue = ns().Padding(0, 1).Foreground(cBarValFg).Background(cBarValBg)
-	s.BarInfo = ns().Padding(0, 1).Foreground(cBarLight).Background(cBarInfoBg)
-	s.BarUser = ns().Padding(0, 1).Foreground(cBarLight).Background(cBarUserBg)
-	s.Tab = ns().Foreground(cText)
-	s.TabActive = ns().Foreground(cAccent2).Underline(true)
-	s.TabSep = ns().Foreground(cBorder)
-	s.TabNum = ns().Foreground(cFaint)
-	s.SelBar = ns().Foreground(cSelBar)
-	s.SelText = ns().Foreground(cAccent)
-	s.Command = ns().Foreground(cCommand)
-	s.Hash = ns().Foreground(cYellow)
+	s.Footer = ns().Padding(0, 1).Foreground(cSubtle)
+	s.Key = ns().Foreground(cAccent).Bold(true)
+	s.KeyDesc = ns().Foreground(cSubtle)
+	s.Status = ns().Foreground(cGreen)
+	s.Error = ns().Foreground(cRed).Bold(true)
+	s.Tab = ns().Foreground(cSubtle).Padding(0, 1)
+	s.TabActive = ns().Foreground(cAccent).Bold(true).Padding(0, 1).Underline(true)
+	s.TabBar = ns().BorderStyle(lipgloss.NormalBorder()).BorderBottom(true).BorderForeground(cBorder)
 	s.Title = ns().Bold(true).Foreground(cText)
 	s.Subtle = ns().Foreground(cSubtle)
 	s.Faint = ns().Foreground(cFaint)
 	s.Bold = ns().Bold(true)
 	s.Accent = ns().Foreground(cAccent2)
 	s.Box = ns().Border(lipgloss.RoundedBorder()).BorderForeground(cBorder).Padding(0, 1)
-	s.BoxFocus = s.Box.BorderForeground(cFocus)
-	s.Selected = ns().Background(cSelBg).Foreground(cAccent).Bold(true)
-	s.SelectedBlur = ns().Foreground(cSubtle)
+	s.BoxFocus = s.Box.BorderForeground(cAccent)
+	s.Selected = ns().Background(cSelBg).Bold(true)
+	s.SelectedBlur = ns().Background(cSelBg2)
 	s.Row = ns()
-	s.ColHeader = ns().Foreground(cFaint)
+	s.ColHeader = ns().Foreground(cFaint).Bold(true)
 	s.Add = ns().Foreground(cGreen)
 	s.Del = ns().Foreground(cRed)
 	s.Hunk = ns().Foreground(cBlue)
 	s.FileHdr = ns().Bold(true).Foreground(cAccent2)
 	s.Label = ns().Foreground(cAccent).Bold(true)
-	s.Badge = ns().Padding(0, 1).Foreground(cBarLight).Background(cBorder)
+	s.Badge = ns().Padding(0, 1).Foreground(lipgloss.Color("#FFFFFF")).Background(cSubtle)
 	s.Input = ns().Border(lipgloss.RoundedBorder()).BorderForeground(cBorder).Padding(0, 1)
-	s.InputFocus = s.Input.BorderForeground(cFocus)
-	s.Help = ns().Border(lipgloss.RoundedBorder()).BorderForeground(cFocus).Padding(1, 2)
+	s.InputFocus = s.Input.BorderForeground(cAccent)
+	s.Help = ns().Border(lipgloss.RoundedBorder()).BorderForeground(cAccent).Padding(1, 2)
 	s.StatusOK = ns().Foreground(cGreen)
 	s.StatusFail = ns().Foreground(cRed)
 	s.StatusRun = ns().Foreground(cYellow)

@@ -29,7 +29,7 @@ func (s *issueState) revisionsTab() *Tab {
 		var rows []Row
 		for k := len(revs) - 1; k >= 0; k-- {
 			v := revs[k]
-			rows = append(rows, Row{Cols: []string{st.Bold.Render(fmt.Sprint(v.N)), st.Hash.Render(shortSHA(v.HeadSHA)), st.Faint.Render(shortSHA(v.BaseSHA)), st.Subtle.Render(orDash(v.Pusher)), st.Faint.Render(ago(v.CreatedAt))}, Data: v})
+			rows = append(rows, Row{Cols: []string{st.Bold.Render(fmt.Sprint(v.N)), st.Accent.Render(shortSHA(v.HeadSHA)), st.Faint.Render(shortSHA(v.BaseSHA)), st.Subtle.Render(orDash(v.Pusher)), st.Faint.Render(ago(v.CreatedAt))}, Data: v})
 		}
 		return rows
 	}
