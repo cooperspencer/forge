@@ -151,7 +151,7 @@ func (a *App) Init() tea.Cmd {
 
 func (a *App) refreshUnread() {
 	if a.ctx.User != nil {
-		a.unread = a.ctx.F.Store.UnreadCount(a.ctx.Ctx, a.ctx.User.ID)
+		a.unread = a.ctx.F.UnreadCount(a.ctx.Ctx, a.ctx.User)
 	}
 }
 

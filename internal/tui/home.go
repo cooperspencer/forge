@@ -76,7 +76,7 @@ func NewHome(ctx *Ctx) Page {
 		notif := &Tab{Name: "Inbox", List: NewList(st, Column{Title: "", Width: 1}, Column{Title: "REPOSITORY", Width: 24}, Column{Title: "EVENT", Flex: 1}, Column{Title: "WHEN", Width: 10, Right: true})}
 		notif.List.Empty = "No notifications. Watch a repository (w) to get notified about its activity."
 		notif.Load = func() []Row {
-			evs, _ := f.Store.Notifications(c, ctx.User.ID, 200)
+			evs, _ := f.Notifications(c, ctx.User, 200)
 			var rows []Row
 			for _, e := range evs {
 				dot := " "

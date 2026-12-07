@@ -337,7 +337,11 @@ func (s *Store) RecordEvent(ctx context.Context, repoID, actorID int64, kind, su
 		return err
 	}
 	id, _ := res.LastInsertId()
-	_, err = s.db.ExecContext(ctx, `INSERT INTO notifications(user_id,event_id) SELECT user_id, ? FROM watches WHERE repo_id=? AND user_id<>?`, id, repoID, actorID)
+	_, err = s.db.ExecContext(ctx, `INSERT INTO notifications(user_id,event_id)
+		SELECT w.user_id, ? FROM watches w
+		JOIN repos r ON r.id=w.repo_id
+		JOIN users u ON u.id=w.user_id
+		WHERE w.repo_id=? AND w.user_id<>? AND `+userCanReadRepoSQL, id, repoID, actorID)
 	return err
 }
 
@@ -398,8 +402,37 @@ func (s *Store) FeedIn(ctx context.Context, repos []*Repo, limit int) ([]Event, 
 
 func (s *Store) Notifications(ctx context.Context, userID int64, limit int) ([]Event, error) {
 	rows, err := s.db.QueryContext(ctx, `SELECT e.id, COALESCE(e.repo_id,0), COALESCE(ou.name || '/' || r.name,''), COALESCE(a.name,'system'), e.kind, e.summary, e.created_at, n.read
-		FROM notifications n JOIN events e ON e.id=n.event_id LEFT JOIN repos r ON r.id=e.repo_id LEFT JOIN users ou ON ou.id=r.owner_id LEFT JOIN users a ON a.id=e.actor_id
-		WHERE n.user_id=? ORDER BY n.id DESC LIMIT ?`, userID, limit)
+		FROM notifications n
+		JOIN events e ON e.id=n.event_id
+		JOIN repos r ON r.id=e.repo_id
+		JOIN users u ON u.id=n.user_id
+		LEFT JOIN users ou ON ou.id=r.owner_id
+		LEFT JOIN users a ON a.id=e.actor_id
+		WHERE n.user_id=? AND `+userCanReadRepoSQL+`
+		ORDER BY n.id DESC LIMIT ?`, userID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return scanEvents(rows, true)
+}
+
+// NotificationsIn returns userID's notifications restricted to repos.
+func (s *Store) NotificationsIn(ctx context.Context, userID int64, repos []*Repo, limit int) ([]Event, error) {
+	if len(repos) == 0 {
+		return nil, nil
+	}
+	ids := make([]string, len(repos))
+	for i, r := range repos {
+		ids[i] = fmt.Sprint(r.ID)
+	}
+	rows, err := s.db.QueryContext(ctx, `SELECT e.id, COALESCE(e.repo_id,0), COALESCE(ou.name || '/' || r.name,''), COALESCE(a.name,'system'), e.kind, e.summary, e.created_at, n.read
+		FROM notifications n
+		JOIN events e ON e.id=n.event_id
+		JOIN repos r ON r.id=e.repo_id
+		LEFT JOIN users ou ON ou.id=r.owner_id
+		LEFT JOIN users a ON a.id=e.actor_id
+		WHERE n.user_id=? AND e.repo_id IN (`+strings.Join(ids, ",")+`)
+		ORDER BY n.id DESC LIMIT ?`, userID, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -408,7 +441,29 @@ func (s *Store) Notifications(ctx context.Context, userID int64, limit int) ([]E
 
 func (s *Store) UnreadCount(ctx context.Context, userID int64) int {
 	var n int
-	s.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM notifications WHERE user_id=? AND read=0`, userID).Scan(&n)
+	s.db.QueryRowContext(ctx, `SELECT COUNT(*)
+		FROM notifications n
+		JOIN events e ON e.id=n.event_id
+		JOIN repos r ON r.id=e.repo_id
+		JOIN users u ON u.id=n.user_id
+		WHERE n.user_id=? AND n.read=0 AND `+userCanReadRepoSQL, userID).Scan(&n)
+	return n
+}
+
+// UnreadCountIn counts userID's unread notifications restricted to repos.
+func (s *Store) UnreadCountIn(ctx context.Context, userID int64, repos []*Repo) int {
+	if len(repos) == 0 {
+		return 0
+	}
+	ids := make([]string, len(repos))
+	for i, r := range repos {
+		ids[i] = fmt.Sprint(r.ID)
+	}
+	var n int
+	s.db.QueryRowContext(ctx, `SELECT COUNT(*)
+		FROM notifications n
+		JOIN events e ON e.id=n.event_id
+		WHERE n.user_id=? AND n.read=0 AND e.repo_id IN (`+strings.Join(ids, ",")+`)`, userID).Scan(&n)
 	return n
 }
 

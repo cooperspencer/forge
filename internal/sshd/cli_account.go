@@ -566,7 +566,7 @@ func (notifListCmd) Run(c *CLI) error {
 	if err := c.needUser(); err != nil {
 		return err
 	}
-	evs, err := c.F.Store.Notifications(c.Ctx, c.User.ID, 50)
+	evs, err := c.F.Notifications(c.Ctx, c.User, 50)
 	if err != nil {
 		return err
 	}

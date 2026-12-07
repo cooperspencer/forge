@@ -184,7 +184,13 @@ func (s *Store) ListUsers(ctx context.Context) ([]*User, error) {
 
 func (s *Store) UpdateUser(ctx context.Context, u *User) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE users SET full_name=?, email=?, is_admin=? WHERE id=?`, u.FullName, u.Email, b2i(u.IsAdmin), u.ID)
-	return err
+	if err != nil {
+		return err
+	}
+	if !u.IsAdmin {
+		return s.PruneWatches(ctx, 0, u.ID)
+	}
+	return nil
 }
 
 // UserTheme is the TUI theme the user picked, "" for the server's default.
@@ -259,7 +265,10 @@ func (s *Store) SetOrgMember(ctx context.Context, orgID, userID int64, role stri
 
 func (s *Store) RemoveOrgMember(ctx context.Context, orgID, userID int64) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM org_members WHERE org_id=? AND user_id=?`, orgID, userID)
-	return err
+	if err != nil {
+		return err
+	}
+	return s.PruneWatches(ctx, 0, userID)
 }
 
 func (s *Store) OrgRole(ctx context.Context, orgID, userID int64) (string, error) {

@@ -323,6 +323,46 @@ func (f *Forge) Feed(ctx context.Context, viewer *store.User, limit int) ([]stor
 	return f.Store.FeedIn(ctx, repos, limit)
 }
 
+func (f *Forge) notificationRepos(ctx context.Context, actor *store.User) ([]*store.Repo, error) {
+	if actor == nil {
+		return nil, nil
+	}
+	rs, err := f.VisibleRepos(ctx, actor)
+	if err != nil || len(rs) == 0 {
+		return nil, err
+	}
+	if actor.Grant == nil || len(actor.Grant.Repos) == 0 {
+		return rs, nil
+	}
+	var out []*store.Repo
+	for _, r := range rs {
+		if actor.Grant.Covers(r.Owner, r.Name) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// Notifications returns actor's inbox restricted to repositories they currently
+// have read access to (and within any token repository scope).
+func (f *Forge) Notifications(ctx context.Context, actor *store.User, limit int) ([]store.Event, error) {
+	repos, err := f.notificationRepos(ctx, actor)
+	if err != nil || len(repos) == 0 {
+		return nil, err
+	}
+	return f.Store.NotificationsIn(ctx, actor.ID, repos, limit)
+}
+
+// UnreadCount returns actor's unread notification count for currently readable
+// repositories.
+func (f *Forge) UnreadCount(ctx context.Context, actor *store.User) int {
+	repos, err := f.notificationRepos(ctx, actor)
+	if err != nil || len(repos) == 0 {
+		return 0
+	}
+	return f.Store.UnreadCountIn(ctx, actor.ID, repos)
+}
+
 // Contributions returns actorID's contributions in repositories visible to viewer.
 func (f *Forge) Contributions(ctx context.Context, viewer *store.User, actorID int64, since time.Time) ([]store.Contribution, error) {
 	repos, err := f.VisibleRepos(ctx, viewer)

@@ -79,7 +79,13 @@ func (s *Store) RepoByName(ctx context.Context, owner, name string) (*Repo, erro
 func (s *Store) UpdateRepo(ctx context.Context, r *Repo) error {
 	_, err := s.db.ExecContext(ctx, `UPDATE repos SET description=?, private=?, default_branch=?, lfs=?, updated_at=? WHERE id=?`,
 		r.Description, b2i(r.Private), r.DefaultBranch, b2i(r.LFS), now(), r.ID)
-	return err
+	if err != nil {
+		return err
+	}
+	if r.Private {
+		return s.PruneWatches(ctx, r.ID, 0)
+	}
+	return nil
 }
 
 func (s *Store) TouchRepo(ctx context.Context, id int64) {
@@ -212,7 +218,10 @@ func (s *Store) SetCollaborator(ctx context.Context, repoID, userID int64, role 
 
 func (s *Store) RemoveCollaborator(ctx context.Context, repoID, userID int64) error {
 	_, err := s.db.ExecContext(ctx, `DELETE FROM collaborators WHERE repo_id=? AND user_id=?`, repoID, userID)
-	return err
+	if err != nil {
+		return err
+	}
+	return s.PruneWatches(ctx, repoID, userID)
 }
 
 func (s *Store) Collaborators(ctx context.Context, repoID int64) ([]Collaborator, error) {
@@ -271,4 +280,33 @@ func (s *Store) IsWatching(ctx context.Context, userID, repoID int64) bool {
 	var x int
 	err := s.db.QueryRowContext(ctx, `SELECT 1 FROM watches WHERE user_id=? AND repo_id=?`, userID, repoID).Scan(&x)
 	return !errors.Is(err, sql.ErrNoRows) && err == nil
+}
+
+// userCanReadRepoSQL evaluates whether user row `u` currently has read access
+// to repo row `r`.
+const userCanReadRepoSQL = `(
+	r.private=0
+	OR u.is_admin=1
+	OR r.owner_id=u.id
+	OR EXISTS (SELECT 1 FROM collaborators c WHERE c.repo_id=r.id AND c.user_id=u.id)
+	OR EXISTS (SELECT 1 FROM org_members m WHERE m.org_id=r.owner_id AND m.user_id=u.id)
+)`
+
+// PruneWatches removes watch subscriptions where the user no longer has read
+// access to the repository. Zero repoID or userID matches all repos/users.
+func (s *Store) PruneWatches(ctx context.Context, repoID, userID int64) error {
+	q := `DELETE FROM watches WHERE EXISTS (
+		SELECT 1 FROM repos r JOIN users u ON u.id=watches.user_id
+		WHERE r.id=watches.repo_id AND NOT ` + userCanReadRepoSQL + `)`
+	var args []any
+	if repoID != 0 {
+		q += ` AND repo_id=?`
+		args = append(args, repoID)
+	}
+	if userID != 0 {
+		q += ` AND user_id=?`
+		args = append(args, userID)
+	}
+	_, err := s.db.ExecContext(ctx, q, args...)
+	return err
 }

@@ -834,15 +834,12 @@ func (s *Server) listNotifications(w http.ResponseWriter, r *http.Request, u *st
 	if err := needUser(u); err != nil {
 		return err
 	}
-	evs, err := s.F.Store.Notifications(r.Context(), u.ID, 100)
+	evs, err := s.F.Notifications(r.Context(), u, 100)
 	if err != nil {
 		return err
 	}
 	out := []eventDTO{}
 	for _, e := range evs {
-		if o, n, _ := strings.Cut(e.Repo, "/"); !u.Grant.Covers(o, n) {
-			continue // a token limited to other repositories
-		}
 		read := e.Read
 		out = append(out, eventDTO{e.Repo, e.Actor, e.Kind, e.Summary, e.CreatedAt, &read})
 	}
