@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cooperspencer/forge/internal/config"
 	"github.com/cooperspencer/forge/internal/forge"
@@ -198,5 +199,30 @@ func TestPaintBackground(t *testing.T) {
 	}
 	if _, st := frame(termenv.ANSI, nord); st.bgOn != "" {
 		t.Error("with 16 colours the background would be a solid block: leave it")
+	}
+}
+
+// TestKeepColors: a list with KeepColors draws its selected row with the
+// row's own colours on the selection background, all the way across.
+func TestKeepColors(t *testing.T) {
+	st := stylesFor(termenv.TrueColor)
+	defer st.Close()
+	red := st.r.NewStyle().Foreground(lipgloss.Color("#FF0000")).Render("●")
+	l := NewList(st, Column{Title: "", Flex: 1})
+	l.NoHeader = true
+	l.SetSize(30, 3)
+	l.SetRows([]Row{{Cols: []string{red + " red"}}})
+	plain := l.View()
+	if strings.Contains(plain, "255;0;0") {
+		t.Fatal("a normal list draws the selected row in one colour")
+	}
+	l.KeepColors = true
+	v := l.View()
+	if !strings.Contains(v, "255;0;0") {
+		t.Errorf("KeepColors lost the row's colour: %q", v)
+	}
+	on := onSeq(st.Selected)
+	if strings.Count(v, sgrReset+on) < 1 || ansi.StringWidth(strings.Split(v, "\n")[0]) != 30 {
+		t.Errorf("selection background must come back after resets and fill the width: %q", v)
 	}
 }

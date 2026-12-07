@@ -15,6 +15,8 @@ That one command gives you repositories, code browsing, commits and diffs, issue
 requests with reviews, releases, pipelines with live build logs, runners, users, permissions
 and secrets — without a browser.
 
+![A tour: the repository list, a repository with its rendered README, a file with syntax highlighting and a commit's diff](docs/images/tour.gif)
+
 - **TUI-first** — a Bubble Tea app served over SSH. Keyboard-driven, split panes, filterable lists, adapts to the terminal size.
 - **Scriptable** — every TUI action is also an SSH command (`ssh host pr merge acme/api 12`) and a JSON HTTP API.
 - **Git-native** — plain bare repositories on disk, standard git over SSH and smart HTTP. No proprietary format.
@@ -26,6 +28,31 @@ and secrets — without a browser.
 - **Mirrors** — pull mirrors of GitHub & co., push mirrors to them, over https or ssh.
 - **Branch protection** — no force pushes or deletion, pull-request-only branches, required approvals and checks.
 - **Small** — one Go binary, one SQLite file. No Kubernetes, no Redis, no message queue.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![Issues on a kanban board](docs/images/board.png) | ![A pull request with its checks and an approval](docs/images/pr.png) |
+| Kanban board: `H`/`L` move a card, the last column closes the issue | Pull requests with reviews, checks and merge status |
+| ![A failed pipeline job with its log](docs/images/run.png) | ![The command palette](docs/images/palette.png) |
+| Pipelines: the job graph and live logs | `ctrl+k`: find any action, tab or repository by typing |
+
+<details>
+<summary>More: collaboration, CI, the command palette and themes as GIFs</summary>
+
+![Issues, the board and a pull request](docs/images/collaborate.gif)
+
+![Pipelines and a failing job's log](docs/images/pipelines.gif)
+
+![The command palette](docs/images/palette.gif)
+
+![Previewing themes](docs/images/themes.gif)
+
+</details>
+
+The images are recorded with [vhs](https://github.com/charmbracelet/vhs) against a demo server:
+`docs/demo/record.sh` rebuilds them all (see [docs/demo](docs/demo/README.md)).
 
 ## Quick start
 

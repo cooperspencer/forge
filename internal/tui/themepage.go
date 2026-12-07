@@ -38,6 +38,7 @@ func NewThemePage(ctx *Ctx) *ThemePage {
 	p.list = NewList(ctx.St, Column{Title: "", Width: 1}, Column{Title: "THEME", Width: 22}, Column{Title: "", Width: 8},
 		Column{Title: "", Flex: 1, HideBelow: 60})
 	p.list.NoHeader = true
+	p.list.KeepColors = true // the swatches are the point
 	p.list.SetRows(p.rows())
 	for i, t := range Themes {
 		if t == p.orig {

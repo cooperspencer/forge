@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	tea "github.com/charmbracelet/bubbletea"
+
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cooperspencer/forge/internal/gitx"
@@ -86,5 +88,26 @@ func TestTabBelow(t *testing.T) {
 	}
 	if tab.List.h != 30 {
 		t.Errorf("list height without README: %d", tab.List.h)
+	}
+}
+
+// TestListFilterMessages: a filter that hides every row says so (not the
+// list's "nothing here" text), and ClearFilter brings the rows back.
+func TestListFilterMessages(t *testing.T) {
+	st := stylesFor(termenv.TrueColor)
+	l := NewList(st, Column{Title: "NAME", Flex: 1})
+	l.Empty = "Nothing here yet."
+	l.SetSize(60, 5)
+	l.SetRows([]Row{{Cols: []string{"invoice.go"}}})
+	l.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	for _, r := range "internal" {
+		l.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+	}
+	if v := ansi.Strip(l.View()); !strings.Contains(v, "No matches for “internal”") {
+		t.Errorf("filter hiding everything:\n%s", v)
+	}
+	l.ClearFilter()
+	if v := ansi.Strip(l.View()); !strings.Contains(v, "invoice.go") || l.Filtering() {
+		t.Errorf("after ClearFilter:\n%s", v)
 	}
 }

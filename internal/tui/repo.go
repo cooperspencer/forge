@@ -172,6 +172,7 @@ func (s *repoState) codeTab() *Tab {
 				if s.path == "." {
 					s.path = ""
 				}
+				t.List.ClearFilter() // a filter was for the directory left behind
 				t.List.SetCursor(0)
 				s.page.reload()
 				return nil, true
@@ -186,6 +187,7 @@ func (s *repoState) codeTab() *Tab {
 				return t.Handle("-", nil)
 			case "tree":
 				s.path = path.Join(s.path, e.Name)
+				t.List.ClearFilter()
 				t.List.SetCursor(0)
 				s.page.reload()
 				return nil, true

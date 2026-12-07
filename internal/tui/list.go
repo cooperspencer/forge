@@ -44,6 +44,9 @@ type List struct {
 	filter    textinput.Model
 	Empty     string
 	NoHeader  bool
+	// KeepColors keeps the selected row's own colours (e.g. colour swatches)
+	// instead of drawing it in the selection's single colour.
+	KeepColors bool
 }
 
 func NewList(st *Styles, cols ...Column) *List {
@@ -69,6 +72,15 @@ func (l *List) SetRows(rows []Row) {
 			}
 		}
 	}
+	l.clamp()
+}
+
+// ClearFilter drops the "/" filter (e.g. when the rows change meaning).
+func (l *List) ClearFilter() {
+	l.filtering = false
+	l.filter.SetValue("")
+	l.filter.Blur()
+	l.applyFilter()
 	l.clamp()
 }
 
@@ -274,7 +286,11 @@ func (l *List) View() string {
 	}
 	bh := l.bodyHeight()
 	if len(l.visible) == 0 {
-		b.WriteString(l.st.Faint.Render("  " + l.Empty))
+		empty := l.Empty
+		if len(l.rows) > 0 { // the filter hides them all
+			empty = "No matches for “" + strings.TrimSpace(l.filter.Value()) + "”. esc clears the filter."
+		}
+		b.WriteString(l.st.Faint.Render("  " + empty))
 		return lipgloss.NewStyle().Height(l.h).MaxHeight(l.h).Render(b.String())
 	}
 	for i := l.offset; i < len(l.visible) && i < l.offset+bh; i++ {
@@ -291,7 +307,12 @@ func (l *List) View() string {
 			parts = append(parts, cell(v, ws[c], l.cols[c].Right))
 		}
 		line := " " + strings.Join(parts, " ") + " "
-		if i == l.cursor {
+		if i == l.cursor && l.KeepColors && l.focused {
+			// the background comes back after each piece's reset
+			on := onSeq(l.st.Selected)
+			pad := strings.Repeat(" ", max(l.w-ansi.StringWidth(line), 0))
+			line = l.st.SelMark.Render("▍") + on + strings.ReplaceAll(line[1:]+pad, sgrReset, sgrReset+on) + sgrReset
+		} else if i == l.cursor {
 			// strip inner styling so the selection background is continuous
 			plain := cell(ansi.Strip(line), l.w, false)
 			if l.focused {
