@@ -187,6 +187,19 @@ func (s *Store) UpdateUser(ctx context.Context, u *User) error {
 	return err
 }
 
+// UserTheme is the TUI theme the user picked, "" for the server's default.
+func (s *Store) UserTheme(ctx context.Context, id int64) string {
+	var t string
+	s.db.QueryRowContext(ctx, `SELECT theme FROM users WHERE id=?`, id).Scan(&t)
+	return t
+}
+
+// SetUserTheme remembers the user's TUI theme ("" = the server's default).
+func (s *Store) SetUserTheme(ctx context.Context, id int64, theme string) error {
+	_, err := s.db.ExecContext(ctx, `UPDATE users SET theme=? WHERE id=?`, theme, id)
+	return err
+}
+
 // RenameUser changes a user's or organization's name. Everything else refers
 // to users by ID; the caller moves the repository directory.
 func (s *Store) RenameUser(ctx context.Context, id int64, name string) error {

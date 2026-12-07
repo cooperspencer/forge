@@ -103,6 +103,7 @@ type App struct {
 }
 
 func New(ctx *Ctx, first Page) *App {
+	ctx.St.SetTheme(sessionTheme(ctx))
 	a := &App{ctx: ctx, stack: []Page{first}}
 	a.sub, a.unsub = ctx.F.Broker.Subscribe()
 	return a
@@ -153,7 +154,8 @@ func (a *App) refreshUnread() {
 	}
 }
 
-const headerH, footerH = 2, 2
+// one line each: the header bar and the key hints
+const headerH, footerH = 1, 1
 
 func (a *App) contentSize() (int, int) {
 	h := a.h - headerH - footerH
@@ -273,6 +275,10 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 					return a, pop
 				}
 				return a, nil
+			case "T":
+				if _, ok := a.top().(*ThemePage); !ok {
+					return a, push(NewThemePage(a.ctx))
+				}
 			case "H":
 				if len(a.stack) > 1 {
 					for _, p := range a.stack[1:] {
@@ -356,38 +362,42 @@ func (a *App) View() string {
 	}
 	st := a.ctx.St
 	st.frame()
-	// header: brand › crumbs ……… user; a click on a crumb goes back to it
+	// header bar: brand  crumbs › … ……… unread  user; a click on a crumb
+	// goes back to it
 	var crumbs []string
 	for i, p := range a.stack {
 		if t := p.Title(); t != "" {
-			c := st.Crumb.Render(t)
+			c := st.BarCrumb.Render(t)
 			if i < len(a.stack)-1 {
-				c = st.Zone(fmt.Sprintf("crumb:%d", i), c)
+				c = st.Zone(fmt.Sprintf("crumb:%d", i), st.BarUser.Render(t))
 			}
 			crumbs = append(crumbs, c)
 		}
 	}
 	if len(crumbs) > 3 {
-		crumbs = append([]string{st.Crumb.Render("…")}, crumbs[len(crumbs)-3:]...)
+		crumbs = append([]string{st.BarSep.Render("…")}, crumbs[len(crumbs)-3:]...)
 	}
-	left := st.Zone("home", st.Brand.Render(a.ctx.F.Cfg.Name)) + " " + strings.Join(crumbs, st.CrumbSep.Render(" › "))
+	left := st.Zone("home", st.Brand.Render(a.ctx.F.Cfg.Name)) + st.Bar.Render("  ") + strings.Join(crumbs, st.BarSep.Render(" › "))
 	who := "anonymous"
 	if a.ctx.User != nil {
 		who = a.ctx.User.Name
 		if a.ctx.User.IsAdmin {
-			who += " (admin)"
+			who += " · admin"
 		}
 	}
-	right := st.User.Render(who)
+	right := st.BarUser.Render(who + " ")
 	if a.unread > 0 {
-		right = st.Label.Render(fmt.Sprintf("● %d ", a.unread)) + right
+		right = st.BarUnread.Render(fmt.Sprintf("● %d unread", a.unread)) + st.BarSep.Render("  ") + right
 	}
-	gap := a.w - ansi.StringWidth(left) - ansi.StringWidth(right) - 2
+	gap := a.w - ansi.StringWidth(left) - ansi.StringWidth(right)
 	if gap < 1 {
-		left = ansi.Truncate(left, a.w-ansi.StringWidth(right)-3, "…")
-		gap = 1
+		left = ansi.Truncate(left, max(a.w-ansi.StringWidth(right)-1, 0), "…")
+		gap = max(a.w-ansi.StringWidth(left)-ansi.StringWidth(right), 0)
 	}
-	header := st.Header.Render(left+strings.Repeat(" ", gap)+right) + "\n" + st.Faint.Render(strings.Repeat("─", a.w))
+	header := left + st.Bar.Render(strings.Repeat(" ", gap)) + right
+	if ansi.StringWidth(header) > a.w {
+		header = ansi.Truncate(header, a.w, "")
+	}
 
 	w, h := a.contentSize()
 	var body string
@@ -417,11 +427,10 @@ func (a *App) View() string {
 		for _, k := range keys {
 			parts = append(parts, st.KeyZone(k.Key, st.Key.Render(k.Key)+" "+st.KeyDesc.Render(k.Desc)))
 		}
-		foot = strings.Join(parts, st.Faint.Render(" · "))
+		foot = strings.Join(parts, "   ")
 	}
-	foot = ansi.Truncate(foot, a.w-2, "…")
-	footer := st.Faint.Render(strings.Repeat("─", a.w)) + "\n" + st.Footer.Render(foot)
-	return st.scan(header + "\n" + body + "\n" + footer)
+	footer := st.Footer.Render(ansi.Truncate(foot, a.w-2, "…"))
+	return st.paint(st.scan(header+"\n"+body+"\n"+footer), a.w)
 }
 
 func (a *App) helpView(w, h int) string {
@@ -438,7 +447,7 @@ func (a *App) helpView(w, h int) string {
 		{"↑/↓ j/k", "move"}, {"enter", "open"}, {"tab/⇧tab", "next/prev tab"}, {"1-9, 0", "jump to tab"},
 		{"/", "filter list"}, {"esc", "back / clear filter"}, {"H", "home"}, {"r", "refresh"},
 		{"ctrl+u/d", "half page up/down"}, {"q", "back / quit"}, {"ctrl+c", "quit"},
-		{"ctrl+g", "mouse on/off (off: select text)"},
+		{"ctrl+g", "mouse on/off (off: select text)"}, {"T", "theme"},
 	}
 	content := section("Global", global) + "\n" + section("This screen", a.top().Keys()) +
 		"\n" + st.Faint.Render("press any key to close")

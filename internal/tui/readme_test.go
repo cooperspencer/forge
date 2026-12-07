@@ -56,7 +56,8 @@ func TestTabBelow(t *testing.T) {
 	if lipgloss.Height(v) != 30 {
 		t.Errorf("height %d, want 30:\n%s", lipgloss.Height(v), v)
 	}
-	if !strings.Contains(lines[2], "a.go") || !strings.Contains(lines[3], "b.go") || !strings.HasPrefix(lines[4], "────") || lines[5] != "line" {
+	// one tab: no tab navigation, the list starts at the top
+	if !strings.Contains(lines[0], "a.go") || !strings.Contains(lines[1], "b.go") || !strings.HasPrefix(lines[2], "────") || lines[3] != "line" {
 		t.Errorf("list then README:\n%s", strings.Join(lines[:8], "\n"))
 	}
 	if !strings.Contains(lines[len(lines)-1], "… more") {
@@ -80,10 +81,10 @@ func TestTabBelow(t *testing.T) {
 			seps++
 		}
 	}
-	if seps != 1 || lipgloss.Height(v) != 30 {
+	if seps != 0 || lipgloss.Height(v) != 30 {
 		t.Errorf("no README:\n%s", v)
 	}
-	if tab.List.h != 28 {
+	if tab.List.h != 30 {
 		t.Errorf("list height without README: %d", tab.List.h)
 	}
 }

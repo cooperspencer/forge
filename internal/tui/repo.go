@@ -46,33 +46,36 @@ func NewRepoPage(ctx *Ctx, r *store.Repo) Page {
 	return p
 }
 
+// summary heads every tab of the repository (its name is in the header bar):
+// the description with the repository's state, and how to clone it.
 func (s *repoState) summary() string {
 	st := s.ctx.St
 	r := s.repo
-	vis := st.Faint.Render("public")
-	if r.Private {
-		vis = st.StatusRun.Render("private")
+	dot := st.Faint.Render(" · ")
+	desc := st.Subtle.Render(r.Description)
+	if r.Description == "" {
+		desc = st.Faint.Render("No description")
 	}
-	line1 := " " + st.Title.Render(r.FullName()) + "  " + vis + "  " + st.Subtle.Render(s.ctx.Access(r).String()+" access")
+	tags := []string{st.Faint.Render("public")}
+	if r.Private {
+		tags[0] = st.StatusRun.Render("private")
+	}
+	tags = append(tags, st.Subtle.Render(s.ctx.Access(r).String()+" access"))
 	if r.LFS {
-		line1 += "  " + st.Accent.Render("LFS")
+		tags = append(tags, st.Accent.Render("LFS"))
 	}
 	if r.ForkOfName != "" {
-		line1 += st.Faint.Render("  ⑂ fork of " + r.ForkOfName)
+		tags = append(tags, st.Faint.Render("⑂ fork of "+r.ForkOfName))
 	}
 	if s.ctx.User != nil && s.ctx.F.Store.IsWatching(s.ctx.Ctx, s.ctx.User.ID, r.ID) {
-		line1 += "  " + st.Label.Render("◉ watching")
+		tags = append(tags, st.Label.Render("◉ watching"))
 	}
-	desc := r.Description
-	if desc == "" {
-		desc = "No description"
-	}
-	line2 := " " + st.Subtle.Render(desc)
+	line1 := " " + desc + "   " + strings.Join(tags, dot)
 	if r.Mirror {
-		line2 += "   " + mirrorStatus(st, s.ctx, r)
+		line1 += "   " + mirrorStatus(st, s.ctx, r)
 	}
-	line3 := " " + st.Faint.Render("clone ") + st.Accent.Render(s.ctx.F.Cfg.SSHCloneURL(r.FullName())) + st.Faint.Render("  or  ") + st.Accent.Render(s.ctx.F.Cfg.HTTPCloneURL(r.FullName()))
-	return line1 + "\n" + line2 + "\n" + line3
+	line2 := " " + st.Faint.Render("clone  ") + st.Accent.Render(s.ctx.F.Cfg.SSHCloneURL(r.FullName())) + st.Faint.Render("  or  ") + st.Accent.Render(s.ctx.F.Cfg.HTTPCloneURL(r.FullName()))
+	return line1 + "\n" + line2
 }
 
 func (s *repoState) globalKeys(k string) (tea.Cmd, bool) {

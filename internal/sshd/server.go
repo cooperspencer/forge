@@ -32,6 +32,9 @@ type Server struct {
 }
 
 func New(f *forge.Forge) (*Server, error) {
+	if _, ok := tui.ThemeByName(f.Cfg.Theme); !ok {
+		f.Log.Warn().Str("theme", f.Cfg.Theme).Strs("themes", tui.ThemeNames()).Msg("unknown theme in config, using the default")
+	}
 	s := &Server{F: f}
 	opts := []ssh.Option{
 		wish.WithAddress(f.Cfg.SSH.Listen),

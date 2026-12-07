@@ -394,4 +394,8 @@ CREATE INDEX events_actor ON events(actor_id, created_at);
 ALTER TABLE runners ADD COLUMN extra_labels TEXT NOT NULL DEFAULT '';
 UPDATE runners SET extra_labels = labels, labels = '' WHERE last_seen = 0;
 `,
+	// 12: the TUI colour theme a user picked ('' = the server's default).
+	`
+ALTER TABLE users ADD COLUMN theme TEXT NOT NULL DEFAULT '';
+`,
 }

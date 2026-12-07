@@ -68,11 +68,21 @@ ssh -p 23231 localhost runner create builder-1                # prints a token (
 | `/` | filter the current list (space-separated terms) |
 | `esc` | clear filter / go back · `H` home · `q` back/quit |
 | `r` | refresh · `?` help for the current screen |
+| `T` | pick a colour theme |
 
 The mouse works too: click a tab, a row (click it again to open it), a breadcrumb to go back, a form
 field, or any key hint in the footer to run it; the wheel scrolls. To select text, press `ctrl+g`
 to turn the mouse off (and again to turn it back on), or hold your terminal's bypass modifier while
 dragging (`shift` in most terminals, `⌥ option` in iTerm2, `fn` in macOS Terminal).
+
+Themes: press `T` anywhere to pick one. The whole TUI previews each theme as you move through
+the list; `enter` keeps it for your account, `esc` goes back. Included are `default` (follows your
+terminal's light or dark background), Catppuccin (mocha, macchiato, frappé, latte), Nord, One Dark,
+Monokai, Monokai Pro (and its Machine, Octagon, Ristretto, Spectrum and Light filters), Dracula,
+Gruvbox (dark, light), Tokyo Night, Rosé Pine, Kanagawa, Everforest and Solarized (dark, light).
+Every theme but `default` paints its own background, so a light theme works in a dark terminal
+too (with 256 or true colours; on 16-colour terminals the terminal's background stays). `ssh host theme` lists them and `ssh host theme nord` picks one; `theme:` in the config
+(`FORGE_THEME`) sets the default for users who haven't picked one.
 
 Screens and their main actions:
 
@@ -524,6 +534,7 @@ environment, which overrides the file, so a config file is optional (e.g. in con
 |---|---|
 | `FORGE_CONFIG` | config file path (instead of `-c`) |
 | `FORGE_NAME`, `FORGE_DATA_DIR` | `name`, `data_dir` |
+| `FORGE_THEME` | `theme` — the TUI theme for users who haven't picked one |
 | `FORGE_SSH_LISTEN`, `FORGE_HTTP_LISTEN` | `ssh.listen`, `http.listen` — where the server binds, e.g. `:23231` |
 | `FORGE_SSH_PUBLIC_ADDR`, `FORGE_HTTP_PUBLIC_URL` | `ssh.public_addr`, `http.public_url` — what users see in clone URLs |
 | `FORGE_SSH_IDLE_TIMEOUT` | `ssh.idle_timeout` (seconds) |

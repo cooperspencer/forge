@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"fmt"
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
@@ -112,27 +113,80 @@ func (p *TabPage) reload() {
 	p.loaded[p.t.Active] = true
 }
 
-// fit truncates every line to the page width so headers never wrap and
+// fit truncates every line to the content width so headers never wrap and
 // break the height budget.
-func (p *TabPage) fit(s string) string {
-	if p.w <= 0 {
+func (p *TabPage) fit(s string) string { return fitWidth(s, p.contentW()) }
+
+func fitWidth(s string, w int) string {
+	if w <= 0 {
 		return s
 	}
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
-		if ansi.StringWidth(l) > p.w {
-			lines[i] = ansi.Truncate(l, p.w, "…")
+		if ansi.StringWidth(l) > w {
+			lines[i] = ansi.Truncate(l, w, "…")
 		}
 	}
 	return strings.Join(lines, "\n")
 }
 
+// block cuts or pads s to exactly w×h cells, so panes line up side by side.
+func block(s string, w, h int) string {
+	lines := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	if len(lines) > h {
+		lines = lines[:h]
+	}
+	for len(lines) < h {
+		lines = append(lines, "")
+	}
+	for i, l := range lines {
+		if n := ansi.StringWidth(l); n > w {
+			lines[i] = ansi.Truncate(l, w, "…")
+		} else if n < w {
+			lines[i] = l + strings.Repeat(" ", w-n)
+		}
+	}
+	return strings.Join(lines, "\n")
+}
+
+// Layout: an optional summary (top) spans the page, then the tabs sit in a
+// sidebar left of the content. Pages with one tab have no tab navigation;
+// terminals too narrow for a sidebar get the tabs as one line above the
+// content instead.
+const sidebarMinPage = 70
+
+// sideW is the sidebar's width including its border and the gap after it,
+// or 0 without one.
+func (p *TabPage) sideW() int {
+	if len(p.tabs) < 2 || p.w < sidebarMinPage {
+		return 0
+	}
+	n := 0
+	for _, t := range p.tabs {
+		n = max(n, ansi.StringWidth(t.Name))
+	}
+	return min(max(n+8, 17), 25) // "▍ " name " 1 " "│ "
+}
+
+func (p *TabPage) tabLine() bool { return len(p.tabs) > 1 && p.sideW() == 0 }
+
+func (p *TabPage) contentW() int { return p.w - p.sideW() }
+
+// topH is the height of the summary and the rule under it.
+func (p *TabPage) topH() int {
+	if p.top == nil {
+		return 0
+	}
+	return lipgloss.Height(p.top()) + 1
+}
+
 func (p *TabPage) SetSize(w, h int) {
 	p.w, p.h = w, h
+	cw := p.contentW()
 	for i, t := range p.tabs {
-		bh := h - 2
-		if p.top != nil {
-			bh -= lipgloss.Height(p.top())
+		bh := h - p.topH()
+		if p.tabLine() {
+			bh -= 2
 		}
 		if t.Header != nil && i == p.t.Active {
 			bh -= lipgloss.Height(t.Header())
@@ -142,7 +196,7 @@ func (p *TabPage) SetSize(w, h int) {
 		}
 		t.belowH = 0
 		if t.List != nil && t.Below != nil && i == p.t.Active {
-			if below := t.Below(w); below != "" {
+			if below := t.Below(cw); below != "" {
 				rows := t.List.Len()
 				if t.List.Filtering() || t.List.filter.Value() != "" {
 					rows++
@@ -158,10 +212,10 @@ func (p *TabPage) SetSize(w, h int) {
 			}
 		}
 		if t.List != nil {
-			t.List.SetSize(w, bh)
+			t.List.SetSize(cw, bh)
 		}
 		if t.Custom != nil {
-			t.Custom.SetSize(w, bh)
+			t.Custom.SetSize(cw, bh)
 		}
 	}
 }
@@ -258,12 +312,35 @@ func (p *TabPage) Update(msg tea.Msg) (Page, tea.Cmd) {
 }
 
 func (p *TabPage) View() string {
+	st := p.ctx.St
 	var b strings.Builder
+	sw, cw := p.sideW(), p.contentW()
 	if p.top != nil {
-		b.WriteString(p.fit(p.top()) + "\n")
+		b.WriteString(fitWidth(p.top(), p.w) + "\n")
+		rule := strings.Repeat("─", max(p.w, 0))
+		if sw > 0 {
+			rule = strings.Repeat("─", sw-2) + "┬" + strings.Repeat("─", max(p.w-sw+1, 0))
+		}
+		b.WriteString(st.SideBorder.Render(rule) + "\n")
 	}
-	b.WriteString(p.t.View(p.ctx.St, p.w) + "\n")
-	b.WriteString(p.ctx.St.Faint.Render(strings.Repeat("─", p.w)) + "\n")
+	h := p.h - p.topH()
+	if sw == 0 {
+		if p.tabLine() {
+			b.WriteString(p.t.View(st, p.w) + "\n" + st.Faint.Render(strings.Repeat("─", p.w)) + "\n")
+			h -= 2
+		}
+		b.WriteString(p.content(cw))
+		return b.String()
+	}
+	b.WriteString(lipgloss.JoinHorizontal(lipgloss.Top, p.sidebar(sw, h), block(p.content(cw), cw, h)))
+	return b.String()
+}
+
+// content is the active tab's body: its header, then the list (with the
+// README below) or the custom pane.
+func (p *TabPage) content(cw int) string {
+	st := p.ctx.St
+	var b strings.Builder
 	t := p.cur()
 	if t.Header != nil {
 		b.WriteString(p.fit(t.Header()) + "\n")
@@ -273,12 +350,53 @@ func (p *TabPage) View() string {
 	} else if t.List != nil {
 		b.WriteString(t.List.View())
 		if t.belowH > 0 {
-			lines := strings.Split(strings.TrimRight(t.Below(p.w), "\n"), "\n")
+			lines := strings.Split(strings.TrimRight(t.Below(cw), "\n"), "\n")
 			if len(lines) > t.belowH {
-				lines = append(lines[:t.belowH-1], p.ctx.St.Faint.Render("  "+t.BelowMore))
+				lines = append(lines[:t.belowH-1], st.Faint.Render("  "+t.BelowMore))
 			}
-			b.WriteString("\n" + p.ctx.St.Faint.Render(strings.Repeat("─", p.w)) + "\n" + p.fit(strings.Join(lines, "\n")))
+			b.WriteString("\n" + st.Faint.Render(strings.Repeat("─", cw)) + "\n" + p.fit(strings.Join(lines, "\n")))
 		}
 	}
 	return b.String()
+}
+
+// sidebar lists the tabs, the active one highlighted, each with the digit
+// that jumps to it; a click switches to it. When there are more tabs than
+// lines it scrolls to keep the active one in view.
+func (p *TabPage) sidebar(sw, h int) string {
+	st := p.ctx.St
+	inner := sw - 2
+	from := 0
+	if len(p.tabs) > h {
+		from = min(max(p.t.Active-h/2, 0), len(p.tabs)-h)
+	}
+	lines := make([]string, 0, h)
+	for i := from; i < len(p.tabs) && len(lines) < h; i++ {
+		num := "  "
+		if i < 10 {
+			num = fmt.Sprintf("%d ", (i+1)%10)
+		}
+		name := ansi.Truncate(p.tabs[i].Name, inner-2-len(num), "…")
+		gap := strings.Repeat(" ", max(inner-2-ansi.StringWidth(name)-len(num), 0))
+		var l string
+		if i == p.t.Active {
+			l = st.SideMark.Render("▍") + st.SideActive.Render(" "+name+gap) + st.SideActive.Faint(true).Render(num)
+		} else {
+			l = "  " + st.Side.Render(name+gap) + st.SideNum.Render(num)
+		}
+		lines = append(lines, st.Zone(fmt.Sprintf("tab:%d", i), l))
+	}
+	if from > 0 {
+		lines[0] = st.Faint.Render(block("  ↑ more", inner, 1))
+	}
+	if from+h < len(p.tabs) {
+		lines[h-1] = st.Faint.Render(block("  ↓ more", inner, 1))
+	}
+	for len(lines) < h {
+		lines = append(lines, strings.Repeat(" ", inner))
+	}
+	for i := range lines {
+		lines[i] += st.SideBorder.Render("│") + " "
+	}
+	return strings.Join(lines, "\n")
 }

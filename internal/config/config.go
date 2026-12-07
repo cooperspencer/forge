@@ -16,6 +16,9 @@ import (
 type Config struct {
 	// Name is shown in the TUI header.
 	Name string `yaml:"name"`
+	// Theme is the TUI colour theme for users who haven't picked one
+	// (ssh host theme lists them; default follows the terminal's background).
+	Theme string `yaml:"theme"`
 	// DataDir holds the database, repositories, logs, artifacts and host keys.
 	DataDir string `yaml:"data_dir"`
 
@@ -119,6 +122,7 @@ func Load(path string) (*Config, error) {
 		}
 	}
 	env("FORGE_NAME", &c.Name)
+	env("FORGE_THEME", &c.Theme)
 	env("FORGE_DATA_DIR", &c.DataDir)
 	env("FORGE_SSH_LISTEN", &c.SSH.Listen)
 	env("FORGE_SSH_PUBLIC_ADDR", &c.SSH.PublicAddr)
@@ -208,6 +212,9 @@ func (c *Config) SSHCommand() string {
 
 const Example = `# forge.yaml — all keys optional
 name: Forge
+# TUI colour theme for users who haven't picked one (T in the TUI, or
+# ssh host theme): default, catppuccin-mocha, nord, onedark, monokai-pro, …
+theme: default
 data_dir: ./data
 ssh:
   listen: ":23231"

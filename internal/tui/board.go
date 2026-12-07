@@ -285,13 +285,13 @@ func (p *boardPane) key(k string) (tea.Cmd, bool) {
 
 // ---------------------------------------------------------------- rendering
 
-var laneColors = []lipgloss.AdaptiveColor{cBlue, cYellow, cAccent, cPink, cTeal, cAccent2}
-
-func laneColor(i, n int) lipgloss.TerminalColor {
+// laneColor gives each board column its colour; the last one (done) is green.
+func laneColor(t *Theme, i, n int) lipgloss.TerminalColor {
 	if i == n-1 && n > 1 {
-		return cGreen
+		return t.Green
 	}
-	return laneColors[i%len(laneColors)]
+	colors := []lipgloss.TerminalColor{t.Blue, t.Yellow, t.Accent, t.Pink, t.Teal, t.Accent2}
+	return colors[i%len(colors)]
 }
 
 // Header summarises the board above the lanes.
@@ -354,12 +354,12 @@ func (p *boardPane) renderLane(li, w int) string {
 	st := p.ctx.St
 	l := p.b.Lanes[li]
 	focus := li == p.col
-	color := laneColor(li, len(p.b.Lanes))
+	color := laneColor(st.th, li, len(p.b.Lanes))
 	name := ansi.Truncate(l.Column.Name, w-8, "…")
 	count := len(l.Cards) + l.Hidden
 	var head string
 	if focus {
-		head = st.r.NewStyle().Bold(true).Foreground(lipgloss.AdaptiveColor{Light: "#FFFFFF", Dark: "#111827"}).Background(color).Padding(0, 1).Render(name) +
+		head = st.r.NewStyle().Bold(true).Foreground(st.th.OnColor).Background(color).Padding(0, 1).Render(name) +
 			" " + st.Subtle.Render(fmt.Sprint(count))
 	} else {
 		head = st.r.NewStyle().Bold(true).Foreground(color).Padding(0, 1).Render(name) + " " + st.Faint.Render(fmt.Sprint(count))
@@ -486,7 +486,7 @@ func (p *boardPane) renderCard(i *store.Issue, w int, selected bool, color lipgl
 	}
 	body := strings.Join(tl, "\n") + "\n" + ansi.Truncate(strings.Join(meta, st.Faint.Render(" · ")), inner, "…")
 
-	box := st.r.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(cBorder).Padding(0, 1).Width(w - 2)
+	box := st.r.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(st.th.Border).Padding(0, 1).Width(w - 2)
 	if selected {
 		box = box.Border(lipgloss.ThickBorder()).BorderForeground(color)
 	}

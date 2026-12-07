@@ -252,7 +252,7 @@ func accountTab(ctx *Ctx) *Tab {
 		}
 		return rows
 	}
-	t.Keys = []Key{{"a", "add ssh key"}, {"t", "new API token"}, {"s", "CI secret"}, {"e", "edit profile"}, {"R", "rename"}, {"d", "delete"}}
+	t.Keys = []Key{{"a", "add ssh key"}, {"t", "new API token"}, {"s", "CI secret"}, {"e", "edit profile"}, {"R", "rename"}, {"T", "theme"}, {"d", "delete"}}
 	t.Handle = func(k string, row *Row) (tea.Cmd, bool) {
 		switch k {
 		case "a":

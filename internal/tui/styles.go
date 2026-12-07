@@ -9,16 +9,22 @@ import (
 	"github.com/charmbracelet/bubbles/textarea"
 	"github.com/charmbracelet/bubbles/textinput"
 	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/cooperspencer/forge/internal/heatmap"
 	"github.com/cooperspencer/forge/internal/store"
 	zone "github.com/lrstanley/bubblezone"
+	"github.com/muesli/termenv"
 )
 
 // Styles are built per session from that session's renderer so colour
 // profile detection works correctly over SSH.
 type Styles struct {
 	r  *lipgloss.Renderer
+	th *Theme
 	hl *highlighter
+	// bgOn switches to the theme's background and text colour ("" = leave
+	// the terminal's); see paint
+	bgOn string
 	// mouse zones of this session (see mouse.go)
 	z         *zone.Manager
 	frameKeys []string
@@ -26,6 +32,9 @@ type Styles struct {
 	App, Header, Brand, Crumb, CrumbSep, User                  lipgloss.Style
 	Footer, Key, KeyDesc, Status, Error                        lipgloss.Style
 	Tab, TabActive, TabBar                                     lipgloss.Style
+	Bar, BarCrumb, BarSep, BarUser, BarUnread                  lipgloss.Style // header bar
+	Side, SideActive, SideMark, SideNum, SideBorder            lipgloss.Style // tab sidebar
+	SelMark                                                    lipgloss.Style
 	Title, Subtle, Faint, Bold, Accent, Box, BoxFocus          lipgloss.Style
 	Selected, SelectedBlur, Row, ColHeader                     lipgloss.Style
 	Add, Del, Hunk, FileHdr                                    lipgloss.Style
@@ -35,36 +44,33 @@ type Styles struct {
 	Heat                                                       [heatmap.Levels]lipgloss.Style // activity graph shades
 }
 
-var (
-	cAccent  = lipgloss.AdaptiveColor{Light: "#6D28D9", Dark: "#A78BFA"}
-	cAccent2 = lipgloss.AdaptiveColor{Light: "#0E7490", Dark: "#67E8F9"}
-	cText    = lipgloss.AdaptiveColor{Light: "#1F2937", Dark: "#E5E7EB"}
-	cSubtle  = lipgloss.AdaptiveColor{Light: "#6B7280", Dark: "#9CA3AF"}
-	cFaint   = lipgloss.AdaptiveColor{Light: "#9CA3AF", Dark: "#6B7280"}
-	cBorder  = lipgloss.AdaptiveColor{Light: "#D1D5DB", Dark: "#374151"}
-	cSelBg   = lipgloss.AdaptiveColor{Light: "#EDE9FE", Dark: "#2E1065"}
-	cSelBg2  = lipgloss.AdaptiveColor{Light: "#F3F4F6", Dark: "#1F2937"}
-	cGreen   = lipgloss.AdaptiveColor{Light: "#15803D", Dark: "#4ADE80"}
-	cRed     = lipgloss.AdaptiveColor{Light: "#B91C1C", Dark: "#F87171"}
-	cYellow  = lipgloss.AdaptiveColor{Light: "#A16207", Dark: "#FACC15"}
-	cBlue    = lipgloss.AdaptiveColor{Light: "#1D4ED8", Dark: "#60A5FA"}
-
-	// activity graph, from no contributions to the most
-	cHeat = [heatmap.Levels]lipgloss.AdaptiveColor{
-		{Light: "#E5E7EB", Dark: "#2D333B"},
-		{Light: "#BBF7D0", Dark: "#14532D"},
-		{Light: "#4ADE80", Dark: "#15803D"},
-		{Light: "#16A34A", Dark: "#22C55E"},
-		{Light: "#14532D", Dark: "#86EFAC"},
-	}
-)
-
 func NewStyles(r *lipgloss.Renderer) *Styles {
-	s := &Styles{r: r, hl: newHighlighter(r), z: newZones()}
-	ns := r.NewStyle
+	s := &Styles{r: r, z: newZones()}
+	s.SetTheme(DefaultTheme)
+	return s
+}
+
+// Theme is the session's current theme.
+func (s *Styles) Theme() *Theme { return s.th }
+
+// SetTheme rebuilds every style from t. It works in place: pages hold this
+// *Styles, so the whole session switches; text a page rendered earlier (list
+// rows) keeps its colours until the page reloads.
+func (s *Styles) SetTheme(t *Theme) {
+	s.th = t
+	s.hl = newHighlighter(s.r, t)
+	s.bgOn = ""
+	if p := s.r.ColorProfile(); t.Bg != nil && (p == termenv.TrueColor || p == termenv.ANSI256) {
+		// not with 16 colours: the nearest one would be a solid block
+		s.bgOn = onSeq(s.r.NewStyle().Foreground(t.Text).Background(t.Bg))
+	}
+	cAccent, cAccent2, cText, cSubtle, cFaint, cBorder := t.Accent, t.Accent2, t.Text, t.Subtle, t.Faint, t.Border
+	cSelBg, cSelBg2, cBar := t.SelBg, t.SelBg2, t.Bar
+	cGreen, cRed, cYellow, cBlue := t.Green, t.Red, t.Yellow, t.Blue
+	ns := s.r.NewStyle
 	s.App = ns().Foreground(cText)
 	s.Header = ns().Padding(0, 1)
-	s.Brand = ns().Bold(true).Foreground(lipgloss.Color("#FFFFFF")).Background(cAccent).Padding(0, 1)
+	s.Brand = ns().Bold(true).Foreground(t.OnAccent).Background(cAccent).Padding(0, 1)
 	s.Crumb = ns().Foreground(cText).Bold(true)
 	s.CrumbSep = ns().Foreground(cFaint)
 	s.User = ns().Foreground(cSubtle)
@@ -76,6 +82,19 @@ func NewStyles(r *lipgloss.Renderer) *Styles {
 	s.Tab = ns().Foreground(cSubtle).Padding(0, 1)
 	s.TabActive = ns().Foreground(cAccent).Bold(true).Padding(0, 1).Underline(true)
 	s.TabBar = ns().BorderStyle(lipgloss.NormalBorder()).BorderBottom(true).BorderForeground(cBorder)
+	// the header bar: every piece carries the bar's background, or a
+	// piece's reset would cut a hole into it
+	s.Bar = ns().Background(cBar)
+	s.BarCrumb = s.Bar.Foreground(cText).Bold(true)
+	s.BarSep = s.Bar.Foreground(cFaint)
+	s.BarUser = s.Bar.Foreground(cSubtle)
+	s.BarUnread = s.Bar.Foreground(cAccent).Bold(true)
+	s.Side = ns().Foreground(cSubtle)
+	s.SideActive = ns().Foreground(cAccent).Background(cSelBg).Bold(true)
+	s.SideMark = ns().Foreground(cAccent).Background(cSelBg)
+	s.SideNum = ns().Foreground(cFaint)
+	s.SideBorder = ns().Foreground(cBorder)
+	s.SelMark = ns().Foreground(cAccent).Background(cSelBg)
 	s.Title = ns().Bold(true).Foreground(cText)
 	s.Subtle = ns().Foreground(cSubtle)
 	s.Faint = ns().Foreground(cFaint)
@@ -92,7 +111,7 @@ func NewStyles(r *lipgloss.Renderer) *Styles {
 	s.Hunk = ns().Foreground(cBlue)
 	s.FileHdr = ns().Bold(true).Foreground(cAccent2)
 	s.Label = ns().Foreground(cAccent).Bold(true)
-	s.Badge = ns().Padding(0, 1).Foreground(lipgloss.Color("#FFFFFF")).Background(cSubtle)
+	s.Badge = ns().Padding(0, 1).Foreground(t.OnAccent).Background(cSubtle)
 	s.Input = ns().Border(lipgloss.RoundedBorder()).BorderForeground(cBorder).Padding(0, 1)
 	s.InputFocus = s.Input.BorderForeground(cAccent)
 	s.Help = ns().Border(lipgloss.RoundedBorder()).BorderForeground(cAccent).Padding(1, 2)
@@ -101,10 +120,9 @@ func NewStyles(r *lipgloss.Renderer) *Styles {
 	s.StatusRun = ns().Foreground(cYellow)
 	s.StatusWait = ns().Foreground(cBlue)
 	s.StatusNeutral = ns().Foreground(cSubtle)
-	for i, c := range cHeat {
+	for i, c := range t.Heat {
 		s.Heat[i] = ns().Foreground(c)
 	}
-	return s
 }
 
 // StatusIcon renders a coloured glyph + word for CI / issue states.
@@ -129,7 +147,7 @@ func (s *Styles) StatusIcon(status string) string {
 	case "closed":
 		return s.StatusFail.Render("●")
 	case "merged":
-		return lipgloss.NewStyle().Foreground(cAccent).Render("◆")
+		return s.r.NewStyle().Foreground(s.th.Accent).Render("◆")
 	}
 	return s.Faint.Render("·")
 }
@@ -218,6 +236,26 @@ func (s *Styles) colorDiff(patch string, width int) string {
 	return b.String()
 }
 
+// paint gives a finished frame the theme's background: every line starts in
+// it, gets it back after each reset (every styled piece ends with one) and is
+// padded to the full width, so no cell shows the terminal's own background.
+// Pieces with a background of their own (selection, header bar) keep it.
+func (s *Styles) paint(frame string, w int) string {
+	if s.bgOn == "" {
+		return frame
+	}
+	lines := strings.Split(frame, "\n")
+	for i, l := range lines {
+		l = strings.ReplaceAll(l, "\x1b[0m", "\x1b[0m"+s.bgOn)
+		l = strings.ReplaceAll(l, "\x1b[m", "\x1b[m"+s.bgOn)
+		if n := ansi.StringWidth(l); n < w {
+			l += strings.Repeat(" ", w-n)
+		}
+		lines[i] = s.bgOn + l + sgrReset
+	}
+	return strings.Join(lines, "\n")
+}
+
 func expandTabs(s string) string { return strings.ReplaceAll(s, "\t", "    ") }
 
 func shortSHA(s string) string {
@@ -240,12 +278,12 @@ func trimRef(ref string) string {
 func (s *Styles) TextInput() textinput.Model {
 	ns := s.r.NewStyle
 	ti := textinput.New()
-	ti.PromptStyle = ns().Foreground(cAccent)
-	ti.TextStyle = ns().Foreground(cText)
-	ti.PlaceholderStyle = ns().Foreground(cFaint)
-	ti.CompletionStyle = ns().Foreground(cFaint)
-	ti.Cursor.Style = ns().Foreground(cText)
-	ti.Cursor.TextStyle = ns().Foreground(cText)
+	ti.PromptStyle = ns().Foreground(s.th.Accent)
+	ti.TextStyle = ns().Foreground(s.th.Text)
+	ti.PlaceholderStyle = ns().Foreground(s.th.Faint)
+	ti.CompletionStyle = ns().Foreground(s.th.Faint)
+	ti.Cursor.Style = ns().Foreground(s.th.Text)
+	ti.Cursor.TextStyle = ns().Foreground(s.th.Text)
 	// a steady cursor: blinking would repaint the screen over SSH twice a second
 	ti.Cursor.SetMode(cursor.CursorStatic)
 	return ti
@@ -258,18 +296,18 @@ func (s *Styles) TextArea() textarea.Model {
 	focused := textarea.Style{
 		Base:             ns(),
 		CursorLine:       ns(),
-		CursorLineNumber: ns().Foreground(cSubtle),
-		EndOfBuffer:      ns().Foreground(cFaint),
-		LineNumber:       ns().Foreground(cFaint),
-		Placeholder:      ns().Foreground(cFaint),
-		Prompt:           ns().Foreground(cAccent),
-		Text:             ns().Foreground(cText),
+		CursorLineNumber: ns().Foreground(s.th.Subtle),
+		EndOfBuffer:      ns().Foreground(s.th.Faint),
+		LineNumber:       ns().Foreground(s.th.Faint),
+		Placeholder:      ns().Foreground(s.th.Faint),
+		Prompt:           ns().Foreground(s.th.Accent),
+		Text:             ns().Foreground(s.th.Text),
 	}
 	blurred := focused
-	blurred.Text = ns().Foreground(cSubtle)
+	blurred.Text = ns().Foreground(s.th.Subtle)
 	ta.FocusedStyle, ta.BlurredStyle = focused, blurred
-	ta.Cursor.Style = ns().Foreground(cText)
-	ta.Cursor.TextStyle = ns().Foreground(cText)
+	ta.Cursor.Style = ns().Foreground(s.th.Text)
+	ta.Cursor.TextStyle = ns().Foreground(s.th.Text)
 	ta.Cursor.SetMode(cursor.CursorStatic)
 	return ta
 }

@@ -1,0 +1,202 @@
+package tui
+
+import (
+	"context"
+	"reflect"
+	"regexp"
+	"strings"
+	"testing"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/cooperspencer/forge/internal/config"
+	"github.com/cooperspencer/forge/internal/forge"
+	"github.com/muesli/termenv"
+	"github.com/rs/zerolog"
+)
+
+// TestThemes: names are unique, every colour of every theme is set and
+// fixed palettes are valid #RRGGBB (lipgloss ignores a bad one silently).
+func TestThemes(t *testing.T) {
+	hex := regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
+	for _, p := range palettes {
+		v := reflect.ValueOf(p)
+		for i := range v.NumField() {
+			f := v.Type().Field(i)
+			if f.Type.Kind() != reflect.String || f.Name == "name" || f.Name == "desc" || f.Name == "subtle" && v.Field(i).String() == "" {
+				continue
+			}
+			if !hex.MatchString(v.Field(i).String()) {
+				t.Errorf("%s.%s = %q", p.name, f.Name, v.Field(i).String())
+			}
+		}
+	}
+	seen := map[string]bool{}
+	for _, th := range Themes {
+		if seen[th.Name] {
+			t.Errorf("duplicate theme %q", th.Name)
+		}
+		seen[th.Name] = true
+		v := reflect.ValueOf(*th)
+		for i := range v.NumField() {
+			if th == DefaultTheme && v.Type().Field(i).Name == "Bg" {
+				continue // the default keeps the terminal's background
+			}
+			if f := v.Field(i); f.Kind() == reflect.Interface && f.IsNil() {
+				t.Errorf("%s: %s unset", th.Name, v.Type().Field(i).Name)
+			}
+		}
+		for i, c := range th.Heat {
+			if c == nil {
+				t.Errorf("%s: heat level %d unset", th.Name, i)
+			}
+		}
+	}
+	for _, want := range []string{"catppuccin-mocha", "catppuccin-latte", "nord", "onedark", "monokai", "monokai-pro-spectrum"} {
+		if th, ok := ThemeByName(want); !ok || th.Name != want {
+			t.Errorf("ThemeByName(%q) = %s, %v", want, th.Name, ok)
+		}
+	}
+	if th, ok := ThemeByName("Nord "); !ok || th.Name != "nord" {
+		t.Error("theme names are matched case-insensitively")
+	}
+	if th, ok := ThemeByName("nope"); ok || th != DefaultTheme {
+		t.Error("an unknown theme should give the default, not ok")
+	}
+	if m := mix("#000000", "#FFFFFF", 0.5); m != "#808080" {
+		t.Errorf("mix = %s", m)
+	}
+}
+
+// TestThemePage: moving the selection previews a theme on the session, esc
+// (closing the page) puts the old one back, enter keeps it and saves it for
+// the account, and the next session starts with it.
+func TestThemePage(t *testing.T) {
+	cfg := config.Default()
+	cfg.DataDir = t.TempDir()
+	cfg.Theme = "nord"
+	f, err := forge.New(cfg, zerolog.Nop())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	c := context.Background()
+	u, _ := f.Store.CreateUser(c, "andy", false, false)
+	st := stylesFor(termenv.TrueColor)
+	defer st.Close()
+	ctx := &Ctx{F: f, St: st, Ctx: c, User: u}
+	app := New(ctx, NewTextPage(ctx, "Home", "hi"))
+	defer app.Close()
+	app.Update(tea.WindowSizeMsg{Width: 100, Height: 40})
+	if st.Theme().Name != "nord" {
+		t.Fatalf("a user without a theme gets the server's: %s", st.Theme().Name)
+	}
+
+	key := func(k string) {
+		m, _ := keyMsg(k)
+		_, cmd := app.Update(m)
+		for cmd != nil { // run the command chain (do → batch → pop)
+			msg := cmd()
+			cmd = nil
+			if b, ok := msg.(batchMsg); ok {
+				for _, c := range b {
+					app.Update(c())
+				}
+			} else if msg != nil {
+				_, cmd = app.Update(msg)
+			}
+		}
+	}
+	key("T")
+	if _, ok := app.top().(*ThemePage); !ok {
+		t.Fatal("T should open the theme picker")
+	}
+	key("down")
+	if st.Theme().Name == "nord" {
+		t.Fatal("moving should preview the next theme")
+	}
+	if v := ansi.Strip(app.View()); !strings.Contains(v, "passed") || !strings.Contains(v, "Greet") {
+		t.Errorf("picker without its sample:\n%s", v)
+	}
+	key("esc")
+	if len(app.stack) != 1 || st.Theme().Name != "nord" {
+		t.Fatalf("esc should go back to the old theme: %s, %d pages", st.Theme().Name, len(app.stack))
+	}
+
+	key("T")
+	key("/")
+	for _, r := range "mocha" {
+		key(string(r))
+	}
+	key("enter") // ends the filter
+	key("enter") // picks
+	if len(app.stack) != 1 || st.Theme().Name != "catppuccin-mocha" {
+		t.Fatalf("enter should keep the theme: %s, %d pages", st.Theme().Name, len(app.stack))
+	}
+	if got := f.Store.UserTheme(c, u.ID); got != "catppuccin-mocha" {
+		t.Fatalf("saved theme %q", got)
+	}
+	st2 := stylesFor(termenv.TrueColor)
+	defer st2.Close()
+	app2 := New(&Ctx{F: f, St: st2, Ctx: c, User: u}, NewTextPage(ctx, "Home", "hi"))
+	defer app2.Close()
+	if st2.Theme().Name != "catppuccin-mocha" {
+		t.Errorf("next session: %s", st2.Theme().Name)
+	}
+}
+
+// TestPaintBackground: a theme paints its background into every cell of the
+// frame, also after each styled piece's reset; the default theme and 16
+// colour terminals keep the terminal's own background.
+func TestPaintBackground(t *testing.T) {
+	cfg := config.Default()
+	cfg.DataDir = t.TempDir()
+	f, err := forge.New(cfg, zerolog.Nop())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	nord, _ := ThemeByName("nord")
+	frame := func(p termenv.Profile, th *Theme) (string, *Styles) {
+		st := stylesFor(p)
+		ctx := &Ctx{F: f, St: st, Ctx: context.Background()}
+		tab := &Tab{Name: "Things", List: NewList(st, Column{Title: "NAME", Flex: 1}),
+			Load: func() []Row { return []Row{{Cols: []string{st.Bold.Render("one")}}, {Cols: []string{"two"}}} }}
+		app := New(ctx, NewTabPage(ctx, "Home", []*Tab{tab, {Name: "More", List: NewList(st)}}))
+		t.Cleanup(app.Close)
+		st.SetTheme(th)
+		app.Update(tea.WindowSizeMsg{Width: 90, Height: 12})
+		app.Init()
+		return app.View(), st
+	}
+
+	v, st := frame(termenv.TrueColor, nord)
+	if !strings.Contains(st.bgOn, "48;2;46;52;64") { // #2E3440
+		t.Fatalf("nord's background sequence: %q", st.bgOn)
+	}
+	lines := strings.Split(v, "\n")
+	if len(lines) != 12 {
+		t.Fatalf("%d lines", len(lines))
+	}
+	for i, l := range lines {
+		if !strings.HasPrefix(l, st.bgOn) || ansi.StringWidth(l) != 90 {
+			t.Errorf("line %d not painted to the full width (%d): %q", i, ansi.StringWidth(l), l)
+		}
+		// every reset but the line's last is followed by the background
+		body := strings.TrimSuffix(l, sgrReset)
+		if n, m := strings.Count(body, "\x1b[0m"), strings.Count(body, "\x1b[0m"+st.bgOn); n != m {
+			t.Errorf("line %d: %d of %d resets drop the background: %q", i, n-m, n, l)
+		}
+	}
+	s := shown(t, st, v)
+	if s.at("More").Y != 2 {
+		t.Error("painting must not move what the mouse clicks on")
+	}
+
+	if v, st := frame(termenv.TrueColor, DefaultTheme); st.bgOn != "" || strings.Contains(v, "48;2;46;52;64") {
+		t.Error("the default theme keeps the terminal's background")
+	}
+	if _, st := frame(termenv.ANSI, nord); st.bgOn != "" {
+		t.Error("with 16 colours the background would be a solid block: leave it")
+	}
+}

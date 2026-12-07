@@ -295,7 +295,8 @@ func (l *List) View() string {
 			// strip inner styling so the selection background is continuous
 			plain := cell(ansi.Strip(line), l.w, false)
 			if l.focused {
-				line = l.st.Selected.Render(plain)
+				// an accent bar marks the selection besides the background
+				line = l.st.SelMark.Render("▍") + l.st.Selected.Render(plain[1:])
 			} else {
 				line = l.st.SelectedBlur.Render(plain)
 			}

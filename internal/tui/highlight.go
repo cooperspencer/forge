@@ -18,20 +18,6 @@ import (
 // maxHighlight bounds the work per file: bigger files are shown plain.
 const maxHighlight = 512 << 10
 
-// syntax colours, GitHub-like.
-var (
-	synKeyword  = lipgloss.AdaptiveColor{Light: "#CF222E", Dark: "#FF7B72"}
-	synString   = lipgloss.AdaptiveColor{Light: "#0A3069", Dark: "#A5D6FF"}
-	synComment  = lipgloss.AdaptiveColor{Light: "#6E7781", Dark: "#8B949E"}
-	synConstant = lipgloss.AdaptiveColor{Light: "#0550AE", Dark: "#79C0FF"}
-	synFunction = lipgloss.AdaptiveColor{Light: "#8250DF", Dark: "#D2A8FF"}
-	synType     = lipgloss.AdaptiveColor{Light: "#953800", Dark: "#FFA657"}
-	synTag      = lipgloss.AdaptiveColor{Light: "#116329", Dark: "#7EE787"}
-
-	diffAddBg = lipgloss.AdaptiveColor{Light: "#E6FFEC", Dark: "#12261E"}
-	diffDelBg = lipgloss.AdaptiveColor{Light: "#FFEBE9", Dark: "#2D1215"}
-)
-
 // synStyle holds the escape sequences that switch a token style on; they are
 // computed once per session (rendering every token through lipgloss would be
 // far too slow for large files).
@@ -55,7 +41,7 @@ func onSeq(s lipgloss.Style) string {
 	return ""
 }
 
-func newHighlighter(r *lipgloss.Renderer) *highlighter {
+func newHighlighter(r *lipgloss.Renderer, t *Theme) *highlighter {
 	h := &highlighter{styles: map[chroma.TokenType]synStyle{}}
 	prof := r.ColorProfile()
 	if prof == termenv.Ascii {
@@ -68,26 +54,26 @@ func newHighlighter(r *lipgloss.Renderer) *highlighter {
 			h.styles[t] = synStyle{on: onSeq(s)}
 		}
 	}
-	set(fg(synKeyword), chroma.Keyword, chroma.KeywordNamespace, chroma.KeywordDeclaration, chroma.KeywordReserved,
+	set(fg(t.SynKeyword), chroma.Keyword, chroma.KeywordNamespace, chroma.KeywordDeclaration, chroma.KeywordReserved,
 		chroma.CommentPreproc, chroma.CommentPreprocFile, chroma.OperatorWord, chroma.NameException)
-	set(fg(synType), chroma.KeywordType, chroma.NameClass, chroma.NameBuiltin, chroma.NameBuiltinPseudo,
+	set(fg(t.SynType), chroma.KeywordType, chroma.NameClass, chroma.NameBuiltin, chroma.NameBuiltinPseudo,
 		chroma.NameNamespace, chroma.NameEntity)
-	set(fg(synConstant), chroma.KeywordConstant, chroma.NameConstant, chroma.LiteralNumber, chroma.Literal,
+	set(fg(t.SynConstant), chroma.KeywordConstant, chroma.NameConstant, chroma.LiteralNumber, chroma.Literal,
 		chroma.NameAttribute, chroma.NameVariableMagic, chroma.LiteralStringSymbol)
-	set(fg(synString), chroma.LiteralString, chroma.LiteralStringEscape, chroma.LiteralStringRegex)
-	set(fg(synComment).Italic(true), chroma.Comment, chroma.CommentHashbang, chroma.CommentSpecial)
-	set(fg(synFunction), chroma.NameFunction, chroma.NameFunctionMagic, chroma.NameDecorator, chroma.NameLabel)
-	set(fg(synTag), chroma.NameTag)
-	set(fg(synConstant).Bold(true), chroma.GenericHeading, chroma.GenericSubheading)
+	set(fg(t.SynString), chroma.LiteralString, chroma.LiteralStringEscape, chroma.LiteralStringRegex)
+	set(fg(t.SynComment).Italic(true), chroma.Comment, chroma.CommentHashbang, chroma.CommentSpecial)
+	set(fg(t.SynFunction), chroma.NameFunction, chroma.NameFunctionMagic, chroma.NameDecorator, chroma.NameLabel)
+	set(fg(t.SynTag), chroma.NameTag)
+	set(fg(t.SynConstant).Bold(true), chroma.GenericHeading, chroma.GenericSubheading)
 	set(r.NewStyle().Bold(true), chroma.GenericStrong)
 	set(r.NewStyle().Italic(true), chroma.GenericEmph)
-	set(fg(cGreen), chroma.GenericInserted)
-	set(fg(cRed), chroma.GenericDeleted)
+	set(fg(t.Green), chroma.GenericInserted)
+	set(fg(t.Red), chroma.GenericDeleted)
 	// Background tints only where the terminal can show subtle shades;
 	// with 16 colours they would become solid green/red blocks.
 	if prof == termenv.TrueColor || prof == termenv.ANSI256 {
-		h.addBg = onSeq(r.NewStyle().Background(diffAddBg))
-		h.delBg = onSeq(r.NewStyle().Background(diffDelBg))
+		h.addBg = onSeq(r.NewStyle().Background(t.DiffAddBg))
+		h.delBg = onSeq(r.NewStyle().Background(t.DiffDelBg))
 	}
 	return h
 }

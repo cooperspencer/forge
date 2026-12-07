@@ -75,7 +75,7 @@ func (s *Styles) mdBlocks(lines []string, w int) string {
 				i++
 			}
 			inner := s.mdBlocks(q, w-2)
-			bar := s.r.NewStyle().Foreground(cAccent).Render("│ ")
+			bar := s.r.NewStyle().Foreground(s.th.Accent).Render("│ ")
 			var b []string
 			for _, ql := range strings.Split(strings.TrimRight(inner, "\n"), "\n") {
 				b = append(b, bar+s.Subtle.Render(ql))
@@ -135,16 +135,16 @@ func (s *Styles) mdHeading(level int, text string, w int) string {
 	st := s.r.NewStyle().Bold(true)
 	switch level {
 	case 1:
-		st = st.Foreground(cAccent)
+		st = st.Foreground(s.th.Accent)
 	case 2:
-		st = st.Foreground(cAccent2)
+		st = st.Foreground(s.th.Accent2)
 	default:
-		st = st.Foreground(cText)
+		st = st.Foreground(s.th.Text)
 	}
 	h := ansi.Wordwrap(s.mdInline(text, st), w, " ")
 	switch level {
 	case 1:
-		return h + "\n" + s.r.NewStyle().Foreground(cAccent).Render(strings.Repeat("━", min(w, ansi.StringWidth(h)+2)))
+		return h + "\n" + s.r.NewStyle().Foreground(s.th.Accent).Render(strings.Repeat("━", min(w, ansi.StringWidth(h)+2)))
 	case 2:
 		return h + "\n" + s.Faint.Render(strings.Repeat("─", min(w, ansi.StringWidth(h)+2)))
 	}
@@ -178,7 +178,7 @@ func (s *Styles) mdList(items []string, w int) string {
 				delete(n, d)
 			}
 		}
-		marker := s.r.NewStyle().Foreground(cAccent).Render([]string{"•", "◦", "▪"}[depth%3])
+		marker := s.r.NewStyle().Foreground(s.th.Accent).Render([]string{"•", "◦", "▪"}[depth%3])
 		if m[2][0] >= '0' && m[2][0] <= '9' {
 			n[depth]++
 			if n[depth] == 1 {
@@ -191,7 +191,7 @@ func (s *Styles) mdList(items []string, w int) string {
 				}
 				n[depth] = start
 			}
-			marker = s.r.NewStyle().Foreground(cAccent).Render(itoa(n[depth]) + ".")
+			marker = s.r.NewStyle().Foreground(s.th.Accent).Render(itoa(n[depth]) + ".")
 		}
 		text := m[3]
 		switch {
@@ -315,13 +315,13 @@ func (s *Styles) mdInline(text string, base lipgloss.Style) string {
 		st := base.Renderer(s.r)
 		switch {
 		case sp.code:
-			st = st.Foreground(cAccent2)
+			st = st.Foreground(s.th.Accent2)
 		case sp.wiki:
-			st = st.Foreground(cAccent).Underline(true)
+			st = st.Foreground(s.th.Accent).Underline(true)
 		case sp.link:
-			st = st.Foreground(cBlue).Underline(true)
+			st = st.Foreground(s.th.Blue).Underline(true)
 		case sp.faint:
-			st = st.Foreground(cFaint)
+			st = st.Foreground(s.th.Faint)
 		}
 		if sp.bold {
 			st = st.Bold(true)

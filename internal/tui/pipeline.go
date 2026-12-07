@@ -12,11 +12,6 @@ import (
 // Visual helpers for pipeline runs: status badges, trigger markers, a compact
 // per-run job strip and the stage graph on the run page.
 
-var (
-	cPink = lipgloss.AdaptiveColor{Light: "#BE185D", Dark: "#F472B6"}
-	cTeal = lipgloss.AdaptiveColor{Light: "#0F766E", Dark: "#2DD4BF"}
-)
-
 // statusStyle is the foreground colour for a CI status.
 func (s *Styles) statusStyle(status string) lipgloss.Style {
 	switch status {
@@ -49,19 +44,19 @@ var badgeLabel = map[string]string{
 
 // StatusBadge renders a status as a filled pill: " ✓ passed ".
 func (s *Styles) StatusBadge(status string) string {
-	bg := lipgloss.TerminalColor(cSubtle)
-	fg := lipgloss.TerminalColor(lipgloss.AdaptiveColor{Light: "#FFFFFF", Dark: "#111827"})
+	bg := s.th.Subtle
+	fg := s.th.OnColor
 	switch status {
 	case store.StatusSuccess:
-		bg = cGreen
+		bg = s.th.Green
 	case store.StatusFailure, store.StatusError:
-		bg = cRed
+		bg = s.th.Red
 	case store.StatusRunning:
-		bg = cYellow
+		bg = s.th.Yellow
 	case store.StatusQueued, store.StatusPending, store.StatusBlocked:
-		bg = cBlue
+		bg = s.th.Blue
 	case store.StatusApproval:
-		bg = cAccent
+		bg = s.th.Accent
 	}
 	label := badgeLabel[status]
 	if label == "" {
@@ -73,18 +68,18 @@ func (s *Styles) StatusBadge(status string) string {
 
 // Trigger renders the event that started a run with its own marker and colour.
 func (s *Styles) Trigger(kind string) string {
-	icon, c := "•", lipgloss.TerminalColor(cSubtle)
+	icon, c := "•", s.th.Subtle
 	switch kind {
 	case "push":
-		icon, c = "↑", cBlue
+		icon, c = "↑", s.th.Blue
 	case "tag":
-		icon, c = "◈", synType
+		icon, c = "◈", s.th.SynType
 	case "pull_request":
-		icon, c, kind = "⇄", cAccent, "pull request"
+		icon, c, kind = "⇄", s.th.Accent, "pull request"
 	case "manual":
-		icon, c = "▶", cPink
+		icon, c = "▶", s.th.Pink
 	case "schedule":
-		icon, c = "◷", cTeal
+		icon, c = "◷", s.th.Teal
 	}
 	return s.r.NewStyle().Foreground(c).Render(icon + " " + kind)
 }
