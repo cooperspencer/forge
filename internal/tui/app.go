@@ -221,7 +221,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return a, nil
 	case toastMsg:
-		a.toast, a.toastE, a.toastT = msg.text, msg.err, time.Now()
+		a.toast, a.toastE, a.toastT = SanitizeLine(msg.text), msg.err, time.Now()
 		return a, nil
 	case refreshMsg:
 		a.refreshUnread()
@@ -466,7 +466,7 @@ func (a *App) View() string {
 		foot = strings.Join(parts, "   ")
 	}
 	footer := st.Footer.Render(ansi.Truncate(foot, a.w-2, "…"))
-	return st.paint(st.scan(header+"\n"+body+"\n"+footer), a.w)
+	return st.paint(SanitizeSGR(st.scan(header+"\n"+body+"\n"+footer)), a.w)
 }
 
 func (a *App) helpView(w, h int) string {

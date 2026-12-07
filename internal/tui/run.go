@@ -44,7 +44,7 @@ func NewRunPage(ctx *Ctx, r *store.Repo, run *store.Run) *RunPage {
 	return p
 }
 
-func (p *RunPage) Title() string { return fmt.Sprintf("%s #%d", p.run.Pipeline, p.run.Number) }
+func (p *RunPage) Title() string { return fmt.Sprintf("%s #%d", SanitizeLine(p.run.Pipeline), p.run.Number) }
 
 func (p *RunPage) Keys() []Key {
 	if p.run.Status == store.StatusApproval {
@@ -75,7 +75,7 @@ func (p *RunPage) loadJobs() {
 	var rows []Row
 	for _, j := range jobs {
 		p.all = append(p.all, j)
-		name := st.JobName(j, j.Name)
+		name := st.JobName(j, SanitizeLine(j.Name))
 		if j.Attempt > 1 {
 			name += st.Faint.Render(fmt.Sprintf(" (attempt %d)", j.Attempt))
 		}
@@ -106,7 +106,7 @@ func (p *RunPage) subscribe() tea.Cmd {
 	if j == nil {
 		p.jobID = 0
 		if p.run.Error != "" {
-			p.logBuf.WriteString(p.ctx.St.Error.Render("Pipeline definition error:") + "\n\n" + p.run.Error + "\n")
+			p.logBuf.WriteString(p.ctx.St.Error.Render("Pipeline definition error:") + "\n\n" + SanitizeText(p.run.Error) + "\n")
 		}
 		p.renderLog()
 		return nil
@@ -154,8 +154,9 @@ func (p *RunPage) renderLog() {
 	p.log.SetContent(renderTerminal(raw, p.log.Width, p.ctx.St))
 }
 
-// renderTerminal emulates carriage returns (progress bars), colours error
-// and warning lines (with st) and wraps lines.
+// renderTerminal emulates carriage returns (progress bars), strips dangerous
+// terminal escapes while keeping SGR colours, colours error and warning lines
+// (with st), and wraps lines.
 func renderTerminal(s string, w int, st *Styles) string {
 	lines := strings.Split(s, "\n")
 	for i, l := range lines {
@@ -163,7 +164,7 @@ func renderTerminal(s string, w int, st *Styles) string {
 			parts := strings.Split(strings.TrimRight(l, "\r"), "\r")
 			l = parts[len(parts)-1]
 		}
-		l = expandTabs(l)
+		l = SanitizeSGR(expandTabs(l))
 		if st != nil {
 			l = st.logLine(l)
 		}
@@ -281,7 +282,7 @@ func (p *RunPage) Update(msg tea.Msg) (Page, tea.Cmd) {
 			return p, push(p.artifactsPage())
 		case "s":
 			if j := p.selectedJob(); j != nil {
-				return p, push(NewTextPage(p.ctx, "spec", j.Spec))
+				return p, push(NewTextPage(p.ctx, "spec", SanitizeText(j.Spec)))
 			}
 			return p, nil
 		case "g":
@@ -325,7 +326,7 @@ func (p *RunPage) artifactsPage() Page {
 		var rows []Row
 		for _, a := range as {
 			url := fmt.Sprintf("%s/api/v1/repos/%s/artifacts/%d", p.ctx.F.Cfg.HTTP.PublicURL, p.repo.FullName(), a.ID)
-			rows = append(rows, Row{Cols: []string{st.Bold.Render(a.Name), fmt.Sprint(a.JobID), humanSize(a.Size), st.Accent.Render(url)}})
+			rows = append(rows, Row{Cols: []string{st.Bold.Render(SanitizeLine(a.Name)), fmt.Sprint(a.JobID), humanSize(a.Size), st.Accent.Render(url)}})
 		}
 		return rows
 	}
@@ -343,10 +344,10 @@ func (p *RunPage) View() string {
 		ref = fmt.Sprintf("PR #%d", r.PRNumber)
 	}
 	sep := st.Faint.Render(" · ")
-	head := " " + st.StatusBadge(r.Status) + "  " + st.Title.Render(fmt.Sprintf("%s #%d", r.Pipeline, r.Number)) + "  " +
-		st.Trigger(r.Trigger) + sep + st.Accent.Render(ref) + sep + st.Faint.Render(shortSHA(r.SHA)) + sep + st.Duration(dur(r.Duration()), r.Status)
+	head := " " + st.StatusBadge(r.Status) + "  " + st.Title.Render(fmt.Sprintf("%s #%d", SanitizeLine(r.Pipeline), r.Number)) + "  " +
+		st.Trigger(r.Trigger) + sep + st.Accent.Render(SanitizeLine(ref)) + sep + st.Faint.Render(shortSHA(r.SHA)) + sep + st.Duration(dur(r.Duration()), r.Status)
 	if r.Actor != "" {
-		head += sep + st.Subtle.Render("by "+r.Actor)
+		head += sep + st.Subtle.Render("by "+SanitizeLine(r.Actor))
 	}
 	head = ansi.Truncate(head, p.w, "…")
 	follow := st.Faint.Render("follow off")
@@ -355,9 +356,9 @@ func (p *RunPage) View() string {
 	}
 	jobTitle := "log"
 	if j := p.selectedJob(); j != nil {
-		jobTitle = st.StatusIcon(j.Status) + " " + st.JobName(j, j.Name)
+		jobTitle = st.StatusIcon(j.Status) + " " + st.JobName(j, SanitizeLine(j.Name))
 		if j.Runner != "" {
-			jobTitle += st.Faint.Render(" on " + j.Runner)
+			jobTitle += st.Faint.Render(" on " + SanitizeLine(j.Runner))
 		}
 	}
 	logHead := st.Bold.Render(jobTitle) + "  " + follow

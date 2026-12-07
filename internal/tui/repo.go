@@ -52,7 +52,7 @@ func (s *repoState) summary() string {
 	st := s.ctx.St
 	r := s.repo
 	dot := st.Faint.Render(" · ")
-	desc := st.Subtle.Render(r.Description)
+	desc := st.Subtle.Render(SanitizeLine(r.Description))
 	if r.Description == "" {
 		desc = st.Faint.Render("No description")
 	}
@@ -293,8 +293,9 @@ func (s *repoState) commitList(p string) *Tab {
 		var rows []Row
 		for _, c := range cs {
 			c := c
-			rows = append(rows, Row{Cols: []string{st.Accent.Render(c.Short()), changeLabel(st, c.ChangeID) + c.Subject, st.Subtle.Render(c.Author), st.Faint.Render(ago(c.When))},
-				Filter: c.SHA + " " + c.ChangeID + " " + c.Subject + " " + c.Author, Data: &c})
+			subj := SanitizeLine(c.Subject)
+			rows = append(rows, Row{Cols: []string{st.Accent.Render(c.Short()), changeLabel(st, c.ChangeID) + subj, st.Subtle.Render(SanitizeLine(c.Author)), st.Faint.Render(ago(c.When))},
+				Filter: c.SHA + " " + c.ChangeID + " " + subj + " " + c.Author, Data: &c})
 		}
 		return rows
 	}
@@ -350,11 +351,11 @@ func (s *repoState) commitPage(c *gitx.Commit) Page {
 	st := s.ctx.St
 	diffs, err := s.git.Diff(s.ctx.Ctx, "", c.SHA)
 	var b strings.Builder
-	b.WriteString(st.Title.Render(c.Subject) + "\n")
+	b.WriteString(st.Title.Render(SanitizeLine(c.Subject)) + "\n")
 	if c.Body != "" {
-		b.WriteString("\n" + c.Body + "\n")
+		b.WriteString("\n" + SanitizeText(c.Body) + "\n")
 	}
-	b.WriteString("\n" + st.Subtle.Render(fmt.Sprintf("%s <%s> · %s · %s", c.Author, c.AuthorEmail, c.When.Format("2006-01-02 15:04"), c.SHA)) + "\n")
+	b.WriteString("\n" + st.Subtle.Render(fmt.Sprintf("%s <%s> · %s · %s", SanitizeLine(c.Author), SanitizeLine(c.AuthorEmail), c.When.Format("2006-01-02 15:04"), c.SHA)) + "\n")
 	if c.ChangeID != "" {
 		b.WriteString(st.Faint.Render("jj change ") + st.Label.Render(c.ChangeID) + "\n")
 	}
@@ -581,7 +582,7 @@ func (s *repoState) issuesTab(prs bool) *Tab {
 		is, _ := f.Store.ListIssues(c, s.repo.ID, store.IssueFilter{PRs: prs, State: fs})
 		var rows []Row
 		for _, i := range is {
-			cols := []string{st.StatusIcon(i.State), st.Faint.Render(fmt.Sprint(i.Number)), st.Bold.Render(i.Title) + labelsView(st, i.Labels)}
+			cols := []string{st.StatusIcon(i.State), st.Faint.Render(fmt.Sprint(i.Number)), st.Bold.Render(SanitizeLine(i.Title)) + labelsView(st, i.Labels)}
 			if prs {
 				br := i.PR.HeadBranch + " → " + i.PR.BaseBranch
 				if i.PR.HeadRepoID != s.repo.ID {

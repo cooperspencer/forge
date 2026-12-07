@@ -15,6 +15,7 @@ import (
 	"github.com/cooperspencer/forge/internal/forge"
 	"github.com/cooperspencer/forge/internal/gitx"
 	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/forge/internal/tui"
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -134,6 +135,22 @@ func (c *CLI) Run(args []string) (code int) {
 		}
 		fmt.Fprintln(c.Err, "error:", err)
 		return 1
+	}
+	origOut, origErr := c.Out, c.Err
+	defer func() { c.Out, c.Err = origOut, origErr }()
+	if c.Err != nil {
+		c.Err = tui.NewTextSanitizer(origErr)
+	}
+	cmd := ctx.Command()
+	if c.Out != nil {
+		switch {
+		case strings.HasPrefix(cmd, "repo cat"), strings.HasPrefix(cmd, "ci artifact"):
+			// Binary download commands must stream raw bytes unchanged.
+		case strings.HasPrefix(cmd, "ci logs"):
+			c.Out = tui.NewSGRSanitizer(origOut)
+		default:
+			c.Out = tui.NewTextSanitizer(origOut)
+		}
 	}
 	if err := ctx.Run(); err != nil {
 		switch {

@@ -185,7 +185,7 @@ func (p *searchPane) rows() []Row {
 	var rows []Row
 	prev := ""
 	for _, m := range p.res.Matches {
-		text := strings.TrimSpace(expandTabs(m.Text))
+		text := strings.TrimSpace(expandTabs(SanitizeLine(m.Text)))
 		// keep the match visible in a narrow column: start a little before it
 		if loc := re.FindStringIndex(text); loc != nil && loc[0] > 24 {
 			i := loc[0] - 16

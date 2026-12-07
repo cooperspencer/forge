@@ -25,6 +25,7 @@ var (
 
 // Markdown renders src to fit width w.
 func (s *Styles) Markdown(src string, w int) string {
+	src = SanitizeText(src)
 	if w < 20 {
 		w = 20
 	}

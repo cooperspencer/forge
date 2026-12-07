@@ -124,6 +124,7 @@ func lexerFor(name, code string) chroma.Lexer {
 // code unchanged if the language is unknown, the file is too big or the
 // terminal has no colours.
 func (s *Styles) Highlight(name, code string) string {
+	code = SanitizeText(code)
 	h := s.hl
 	if !h.enabled || len(code) > maxHighlight {
 		return code
@@ -188,6 +189,7 @@ func (h *highlighter) highlightLine(lx chroma.Lexer, line, bg string) string {
 // +/- markers in green/red with a tinted background, and the code itself
 // syntax-highlighted. Without colour support it falls back to colorDiff.
 func (s *Styles) HighlightDiff(name, patch string) string {
+	patch = SanitizeText(patch)
 	h := s.hl
 	if !h.enabled || h.addBg == "" || len(patch) > maxHighlight {
 		return s.colorDiff(patch, 0)
@@ -218,6 +220,7 @@ func (s *Styles) HighlightDiff(name, patch string) string {
 // HighlightLang colours code in a named language (a Markdown fence's info
 // string such as "go" or "yaml"); unknown languages are shown plain.
 func (s *Styles) HighlightLang(lang, code string) string {
+	code = SanitizeText(code)
 	h := s.hl
 	if !h.enabled || lang == "" || len(code) > maxHighlight {
 		return code

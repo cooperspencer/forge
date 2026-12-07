@@ -29,7 +29,7 @@ type TextPage struct {
 }
 
 func NewTextPage(ctx *Ctx, title, content string) *TextPage {
-	return &TextPage{ctx: ctx, title: title, content: content, vp: viewport.New(80, 20)}
+	return &TextPage{ctx: ctx, title: SanitizeLine(title), content: content, vp: viewport.New(80, 20)}
 }
 
 func (t *TextPage) Title() string { return t.title }
@@ -47,7 +47,7 @@ func (t *TextPage) SetSize(w, h int) {
 }
 
 func (t *TextPage) render() {
-	content := t.content
+	content := SanitizeSGR(t.content)
 	if t.gutter {
 		lines := strings.Split(strings.TrimRight(content, "\n"), "\n")
 		wd := len(fmt.Sprint(len(lines)))

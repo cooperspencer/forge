@@ -188,4 +188,22 @@ func TestCLI(t *testing.T) {
 	if code := anon.Run([]string{"user", "list"}); code != 1 || !strings.Contains(anon.Err.(*bytes.Buffer).String(), "permission denied") {
 		t.Errorf("anonymous user list: %d %s", code, anon.Err)
 	}
+
+	// terminal escape sanitization in CLI output vs raw binary commands
+	if _, err := f.CreateRepo(ctx, e.admin, "admin", "esc", "clean \x1b]52;c;cHduZWQ=\x07\x1b[2J\x1b[31mdesc\x1b[0m", false); err != nil {
+		t.Fatal(err)
+	}
+	rList := run("", "repo", "list")
+	if rList.code != 0 || !strings.Contains(rList.out, "clean desc") || strings.Contains(rList.out, "\x1b") || strings.Contains(rList.out, "52;c") {
+		t.Errorf("repo list leaked terminal escapes: %+v", rList)
+	}
+	// repo cat must preserve raw bytes unchanged (even ESC bytes)
+	os.WriteFile(filepath.Join(work, "raw.bin"), []byte("raw\x1b[31mbytes"), 0o644)
+	git(t, work, "add", "raw.bin")
+	git(t, work, "commit", "-q", "-m", "add raw.bin")
+	e.pushAs(t, work, "admin", e.token, "admin/app", "main")
+	rCat := run("", "repo", "cat", "admin/app", "main", "raw.bin")
+	if rCat.code != 0 || rCat.out != "raw\x1b[31mbytes" {
+		t.Errorf("repo cat altered raw bytes: %+v", rCat)
+	}
 }

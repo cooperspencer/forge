@@ -218,6 +218,7 @@ func humanSize(n int64) string {
 
 // colorDiff styles a unified diff patch line by line.
 func (s *Styles) colorDiff(patch string, width int) string {
+	patch = SanitizeText(patch)
 	var b strings.Builder
 	for _, l := range strings.Split(strings.TrimRight(patch, "\n"), "\n") {
 		l = expandTabs(l)

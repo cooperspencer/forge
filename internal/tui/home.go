@@ -33,8 +33,9 @@ func NewHome(ctx *Ctx) Page {
 			if r.Mirror {
 				name += st.Accent.Render(" ⇣")
 			}
-			rows = append(rows, Row{Cols: []string{name, st.Subtle.Render(r.Description), vis, st.Faint.Render(ago(r.UpdatedAt))},
-				Filter: r.FullName() + " " + r.Description, Data: r})
+			desc := SanitizeLine(r.Description)
+			rows = append(rows, Row{Cols: []string{name, st.Subtle.Render(desc), vis, st.Faint.Render(ago(r.UpdatedAt))},
+				Filter: r.FullName() + " " + desc, Data: r})
 		}
 		return rows
 	}
@@ -82,7 +83,7 @@ func NewHome(ctx *Ctx) Page {
 				if !e.Read {
 					dot = st.Label.Render("●")
 				}
-				rows = append(rows, Row{Cols: []string{dot, st.Accent.Render(e.Repo), e.Summary, st.Faint.Render(ago(e.CreatedAt))}, Data: e})
+				rows = append(rows, Row{Cols: []string{dot, st.Accent.Render(e.Repo), SanitizeLine(e.Summary), st.Faint.Render(ago(e.CreatedAt))}, Data: e})
 			}
 			return rows
 		}
@@ -141,7 +142,7 @@ func refreshCmd() tea.Msg { return refreshMsg{"local"} }
 func eventRows(st *Styles, evs []store.Event) []Row {
 	var rows []Row
 	for _, e := range evs {
-		rows = append(rows, Row{Cols: []string{st.Accent.Render(e.Repo), e.Summary, st.Faint.Render(ago(e.CreatedAt))}, Data: e})
+		rows = append(rows, Row{Cols: []string{st.Accent.Render(e.Repo), SanitizeLine(e.Summary), st.Faint.Render(ago(e.CreatedAt))}, Data: e})
 	}
 	return rows
 }

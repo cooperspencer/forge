@@ -274,7 +274,7 @@ func (s *issueState) renderCommits(w int) string {
 	}
 	var b strings.Builder
 	for _, c := range s.prs.Commits {
-		b.WriteString(fmt.Sprintf(" %s  %s%s  %s  %s\n", st.Accent.Render(c.Short()), changeLabel(st, c.ChangeID), c.Subject, st.Subtle.Render(c.Author), st.Faint.Render(ago(c.When))))
+		b.WriteString(fmt.Sprintf(" %s  %s%s  %s  %s\n", st.Accent.Render(c.Short()), changeLabel(st, c.ChangeID), SanitizeLine(c.Subject), st.Subtle.Render(SanitizeLine(c.Author)), st.Faint.Render(ago(c.When))))
 	}
 	if len(s.prs.Commits) == 0 {
 		b.WriteString(st.Faint.Render(" No commits."))

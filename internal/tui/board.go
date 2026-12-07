@@ -449,7 +449,7 @@ func (p *boardPane) renderCard(i *store.Issue, w int, selected bool, color lipgl
 		inner = 4
 	}
 	num := fmt.Sprintf("#%d ", i.Number)
-	title := ansi.Wrap(num+i.Title, inner, "")
+	title := ansi.Wrap(num+SanitizeLine(i.Title), inner, "")
 	tl := strings.Split(title, "\n")
 	if len(tl) > 2 {
 		tl = []string{tl[0], ansi.Truncate(strings.Join(tl[1:], " "), inner, "…")}
