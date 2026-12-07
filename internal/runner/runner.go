@@ -101,7 +101,7 @@ func New(cfg Config, log zerolog.Logger) (*Runner, error) {
 		}
 	}
 	cfg.Labels = labels
-	if err := os.MkdirAll(cfg.WorkDir, 0o755); err != nil {
+	if err := os.MkdirAll(cfg.WorkDir, 0o700); err != nil {
 		return nil, err
 	}
 	if cfg.Executor == "docker" {
@@ -375,11 +375,14 @@ func (r *Runner) execute(parent context.Context, p *ci.JobPayload) {
 
 // runJob prepares the workspace, runs every step and collects artifacts.
 func (r *Runner) runJob(ctx context.Context, p *ci.JobPayload, out *logShipper) (status string, exit int) {
-	ws := filepath.Join(r.cfg.WorkDir, fmt.Sprintf("job-%d", p.JobID))
-	os.RemoveAll(ws)
-	if err := os.MkdirAll(ws, 0o777); err != nil {
+	ws, err := os.MkdirTemp(r.cfg.WorkDir, fmt.Sprintf("job-%d-", p.JobID))
+	if err != nil {
 		out.Printf("%s[forge] cannot create workspace: %v%s\n", cRed, err, cReset)
 		return "error", -1
+	}
+	if r.cfg.Executor != "shell" {
+		// Parent WorkDir is 0700; allow non-root container UIDs to read/traverse /workspace.
+		_ = os.Chmod(ws, 0o755)
 	}
 	defer os.RemoveAll(ws)
 
@@ -485,13 +488,45 @@ func short(s string) string {
 	return s
 }
 
+// checkoutGitEnv builds the environment for host git/git-lfs commands during
+// checkout: auth is passed via URL-scoped GIT_CONFIG_* variables (never on the
+// command line and never sent to third-party submodule hosts), protocols are
+// restricted to http/https, host credential helpers and hooks are disabled,
+// and FORGE_RUNNER_* secrets are stripped.
+func checkoutGitEnv(cloneURL, auth string) []string {
+	env := append(hostEnv(),
+		"GIT_TERMINAL_PROMPT=0",
+		"GIT_ASKPASS=true",
+		"SSH_ASKPASS=true",
+		"GIT_ALLOW_PROTOCOL=https:http",
+		"GIT_LFS_SKIP_SMUDGE=1",
+	)
+	cfg := [][2]string{
+		{"credential.helper", ""},
+		{"core.hooksPath", os.DevNull},
+		{"protocol.file.allow", "never"},
+	}
+	if auth != "" && cloneURL != "" {
+		cfg = append(cfg, [2]string{"http." + cloneURL + ".extraHeader", "Authorization: Basic " + auth})
+	}
+	env = append(env, fmt.Sprintf("GIT_CONFIG_COUNT=%d", len(cfg)))
+	for i, kv := range cfg {
+		env = append(env,
+			fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i, kv[0]),
+			fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, kv[1]),
+		)
+	}
+	return env
+}
+
 func (r *Runner) checkout(ctx context.Context, p *ci.JobPayload, ws string, out io.Writer) error {
+	cloneURL := r.cloneURL(p)
 	auth := base64.StdEncoding.EncodeToString([]byte(p.CloneUser + ":" + p.CloneToken))
+	gitEnv := checkoutGitEnv(cloneURL, auth)
 	git := func(args ...string) error {
-		c := exec.CommandContext(ctx, "git", append([]string{"-c", "http.extraHeader=Authorization: Basic " + auth}, args...)...)
+		c := exec.CommandContext(ctx, "git", args...)
 		c.Dir = ws
-		// LFS files are fetched explicitly below, with a log line
-		c.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_LFS_SKIP_SMUDGE=1")
+		c.Env = gitEnv
 		var stderr bytes.Buffer
 		c.Stdout, c.Stderr = io.Discard, &stderr
 		if err := c.Run(); err != nil {
@@ -501,7 +536,7 @@ func (r *Runner) checkout(ctx context.Context, p *ci.JobPayload, ws string, out 
 	}
 	steps := [][]string{
 		{"init", "-q"},
-		{"remote", "add", "origin", r.cloneURL(p)},
+		{"remote", "add", "origin", cloneURL},
 		{"fetch", "-q", "--depth=50", "origin", p.SHA},
 		{"checkout", "-q", "--detach", "FETCH_HEAD"},
 	}
@@ -518,7 +553,7 @@ func (r *Runner) checkout(ctx context.Context, p *ci.JobPayload, ws string, out 
 			return err
 		}
 	}
-	if fi, err := os.Stat(filepath.Join(ws, ".gitmodules")); err == nil && !fi.IsDir() {
+	if fi, err := os.Lstat(filepath.Join(ws, ".gitmodules")); err == nil && fi.Mode().IsRegular() {
 		git("submodule", "update", "--init", "--recursive", "--depth=1")
 	}
 	if p.LFS || usesLFS(ws) {
@@ -729,8 +764,17 @@ func (r *Runner) registryHost() string {
 }
 
 // usesLFS reports whether the checkout's .gitattributes routes files through
-// the LFS filter.
+// the LFS filter, without following symlinks outside ws.
 func usesLFS(ws string) bool {
-	b, err := os.ReadFile(filepath.Join(ws, ".gitattributes"))
+	root, err := os.OpenRoot(ws)
+	if err != nil {
+		return false
+	}
+	defer root.Close()
+	fi, err := root.Lstat(".gitattributes")
+	if err != nil || !fi.Mode().IsRegular() {
+		return false
+	}
+	b, err := root.ReadFile(".gitattributes")
 	return err == nil && bytes.Contains(b, []byte("filter=lfs"))
 }
