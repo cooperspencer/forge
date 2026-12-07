@@ -41,7 +41,8 @@ func (f *Forge) ScheduleLoop(ctx context.Context) {
 
 // RunSchedules starts every pipeline whose schedule matches the minute of t,
 // on the head of each repository's default branch. Forks are skipped (their
-// schedules would duplicate the parent's). It returns the number of runs.
+// schedules would duplicate the parent's), and pull mirrors are skipped unless
+// configured with run_ci. It returns the number of runs.
 func (f *Forge) RunSchedules(ctx context.Context, t time.Time) (int, error) {
 	repos, err := f.Store.VisibleRepos(ctx, &store.User{IsAdmin: true})
 	if err != nil {
@@ -57,6 +58,12 @@ func (f *Forge) RunSchedules(ctx context.Context, t time.Time) (int, error) {
 	for _, r := range repos {
 		if r.ForkOf != 0 {
 			continue
+		}
+		if r.Mirror {
+			m, err := f.Store.PullMirror(ctx, r.ID)
+			if err != nil || !m.RunCI {
+				continue
+			}
 		}
 		seen[r.ID] = true
 		ref := "refs/heads/" + r.DefaultBranch
