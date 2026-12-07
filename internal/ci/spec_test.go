@@ -110,3 +110,64 @@ jobs:
 		t.Error("no `on:` should match everything")
 	}
 }
+
+func TestMatrixAndResourceLimits(t *testing.T) {
+	// 10 x 10 x 10 = 1000 cells > MaxMatrixCells (128)
+	bomb := `
+jobs:
+  boom:
+    image: alpine
+    matrix:
+      a: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+      b: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+      c: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps: ["true"]
+`
+	if _, err := Parse([]byte(bomb)); err == nil || !strings.Contains(err.Error(), "matrix expands beyond") {
+		t.Errorf("matrix bomb error = %v, want matrix limit error", err)
+	}
+
+	// 3 jobs each with 100 cells = 300 > MaxPipelineJobs (256)
+	var b strings.Builder
+	b.WriteString("jobs:\n")
+	for _, j := range []string{"j1", "j2", "j3"} {
+		b.WriteString("  " + j + ":\n    image: alpine\n    matrix:\n      a: [1,2,3,4,5,6,7,8,9,10]\n      b: [1,2,3,4,5,6,7,8,9,10]\n    steps: [\"true\"]\n")
+	}
+	if _, err := Parse([]byte(b.String())); err == nil || !strings.Contains(err.Error(), "expands to more than") {
+		t.Errorf("total jobs limit error = %v", err)
+	}
+
+	// Excessive timeout (> 24h) or non-positive timeout
+	for _, bad := range []string{"48h", "0s", "-5m"} {
+		y := "jobs:\n  a:\n    image: alpine\n    timeout: " + bad + "\n    steps: [\"true\"]\n"
+		if _, err := Parse([]byte(y)); err == nil {
+			t.Errorf("timeout %q should be rejected", bad)
+		}
+	}
+}
+
+func TestLogStoreMaxBytes(t *testing.T) {
+	ls, err := NewLogStore(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	ls.MaxBytes = 32
+
+	if err := ls.Append(1, []byte("0123456789abcdef")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ls.Append(1, []byte("0123456789abcdefOVERFLOW")); err != nil {
+		t.Fatal(err)
+	}
+	if err := ls.Append(1, []byte("more bytes that must be dropped")); err != nil {
+		t.Fatal(err)
+	}
+	got, err := ls.Read(1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "0123456789abcdef0123456789abcdef" + logTruncatedNotice
+	if string(got) != want {
+		t.Errorf("log = %q, want %q", string(got), want)
+	}
+}

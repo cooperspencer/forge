@@ -717,6 +717,10 @@ func (s *Server) getTree(w http.ResponseWriter, r *http.Request, u *store.User) 
 	return nil
 }
 
+type writerFunc func([]byte) (int, error)
+
+func (fn writerFunc) Write(p []byte) (int, error) { return fn(p) }
+
 func (s *Server) getRaw(w http.ResponseWriter, r *http.Request, u *store.User) error {
 	rp, err := s.repo(r, u, store.AccessRead)
 	if err != nil {
@@ -726,12 +730,24 @@ func (s *Server) getRaw(w http.ResponseWriter, r *http.Request, u *store.User) e
 	if ref == "" {
 		ref = rp.DefaultBranch
 	}
-	b, _, err := s.F.Git(rp).Blob(r.Context(), ref, r.URL.Query().Get("path"), 0)
+	var wroteHeader bool
+	err = s.F.Git(rp).StreamBlob(r.Context(), ref, r.URL.Query().Get("path"), writerFunc(func(p []byte) (int, error) {
+		if !wroteHeader {
+			w.Header().Set("Content-Type", "application/octet-stream")
+			wroteHeader = true
+		}
+		return w.Write(p)
+	}))
 	if err != nil {
+		if wroteHeader {
+			return nil
+		}
 		return err
 	}
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Write(b)
+	if !wroteHeader {
+		w.Header().Set("Content-Type", "application/octet-stream")
+		w.WriteHeader(http.StatusOK)
+	}
 	return nil
 }
 

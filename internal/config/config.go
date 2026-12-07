@@ -67,6 +67,8 @@ type Config struct {
 		// Enabled serves the package registry: container images at /v2/ and
 		// generic files at /api/packages/.
 		Enabled bool `yaml:"enabled"`
+		// MaxBlobMB caps a single package blob or generic file upload (0 = no limit).
+		MaxBlobMB int `yaml:"max_blob_mb"`
 	} `yaml:"packages"`
 
 	CI struct {
@@ -74,6 +76,8 @@ type Config struct {
 		StaleSeconds int `yaml:"stale_seconds"`
 		// MaxArtifactMB caps a single artifact upload.
 		MaxArtifactMB int `yaml:"max_artifact_mb"`
+		// MaxLogMB caps a single job's total log size (0 = no limit).
+		MaxLogMB int `yaml:"max_log_mb"`
 	} `yaml:"ci"`
 
 	Mirror struct {
@@ -99,8 +103,10 @@ func Default() *Config {
 	c.HTTP.PublicURL = "http://localhost:23232"
 	c.CI.StaleSeconds = 90
 	c.Packages.Enabled = true
+	c.Packages.MaxBlobMB = 2048
 	c.Log.Format, c.Log.Level = "pretty", "info"
 	c.CI.MaxArtifactMB = 256
+	c.CI.MaxLogMB = 16
 	c.LFS.MaxObjectMB = 5120
 	return c
 }
@@ -160,9 +166,11 @@ func Load(path string) (*Config, error) {
 	envBool("FORGE_ALLOW_REGISTRATION", &c.AllowRegistration)
 	envBool("FORGE_ANONYMOUS_READ", &c.AnonymousRead)
 	envBool("FORGE_PACKAGES_ENABLED", &c.Packages.Enabled)
+	envInt("FORGE_PACKAGES_MAX_BLOB_MB", &c.Packages.MaxBlobMB)
 	envInt("FORGE_SSH_IDLE_TIMEOUT", &c.SSH.IdleTimeout)
 	envInt("FORGE_CI_STALE_SECONDS", &c.CI.StaleSeconds)
 	envInt("FORGE_CI_MAX_ARTIFACT_MB", &c.CI.MaxArtifactMB)
+	envInt("FORGE_CI_MAX_LOG_MB", &c.CI.MaxLogMB)
 	envInt("FORGE_LFS_MAX_OBJECT_MB", &c.LFS.MaxObjectMB)
 	envBool("FORGE_MIRROR_ALLOW_LOOPBACK", &c.Mirror.AllowLoopback)
 	envBool("FORGE_MIRROR_ALLOW_PRIVATE", &c.Mirror.AllowPrivate)
@@ -241,12 +249,14 @@ initial_admin_name: admin   # rename later with: ssh host user rename NEW
 # secret_key_file: /etc/forge/secret.key
 packages:
   enabled: true          # container registry at /v2/, generic files at /api/packages/
+  max_blob_mb: 2048      # largest package blob or generic file accepted (0 = no limit)
 log:
   format: pretty         # pretty (human-readable) or json (one object per line)
   level: info            # debug, info, warn or error
 ci:
   stale_seconds: 90
   max_artifact_mb: 256
+  max_log_mb: 16         # maximum total log size per job (0 = no limit)
 mirror:
   allow_loopback: false  # let mirrors use remotes on this machine (localhost)
   allow_private: false   # let mirrors use remotes on private networks (RFC 1918, ULA, CGNAT)

@@ -296,12 +296,7 @@ func (x *repoCatCmd) Run(c *CLI) error {
 	if err != nil {
 		return err
 	}
-	b, _, err := c.F.Git(r).Blob(c.Ctx, x.Ref, x.Path, 0)
-	if err != nil {
-		return err
-	}
-	_, err = c.Out.Write(b)
-	return err
+	return c.F.Git(r).StreamBlob(c.Ctx, x.Ref, x.Path, c.Out)
 }
 
 type repoLogCmd struct {

@@ -240,9 +240,18 @@ func (s *Server) ociStartUpload(w http.ResponseWriter, r *http.Request, q *ociRe
 			ociError(w, 400, "DIGEST_INVALID", "unsupported digest")
 			return
 		}
+		tmp, _, err := s.F.StageBlob(r.Body)
+		if err != nil {
+			if errors.Is(err, forge.ErrPackageTooLarge) {
+				ociError(w, http.StatusRequestEntityTooLarge, "SIZE_INVALID", err.Error())
+				return
+			}
+			ociError(w, 500, "UNKNOWN", err.Error())
+			return
+		}
 		unlock := s.F.LockPackages()
 		defer unlock()
-		if _, _, err := s.F.IngestBlob(ctx, r.Body, d); err != nil {
+		if _, _, err := s.F.StoreBlob(ctx, tmp, d); err != nil {
 			ociError(w, 400, "DIGEST_INVALID", err.Error())
 			return
 		}
@@ -314,6 +323,10 @@ func (s *Server) ociUpload(w http.ResponseWriter, r *http.Request, q *ociReq, id
 		}
 		size, err := s.F.AppendUpload(ctx, u, r.Body)
 		if err != nil {
+			if errors.Is(err, forge.ErrPackageTooLarge) {
+				ociError(w, http.StatusRequestEntityTooLarge, "SIZE_INVALID", err.Error())
+				return
+			}
 			ociError(w, 500, "BLOB_UPLOAD_INVALID", err.Error())
 			return
 		}
@@ -326,6 +339,10 @@ func (s *Server) ociUpload(w http.ResponseWriter, r *http.Request, q *ociReq, id
 			return
 		}
 		if _, err := s.F.AppendUpload(ctx, u, r.Body); err != nil {
+			if errors.Is(err, forge.ErrPackageTooLarge) {
+				ociError(w, http.StatusRequestEntityTooLarge, "SIZE_INVALID", err.Error())
+				return
+			}
 			ociError(w, 500, "BLOB_UPLOAD_INVALID", err.Error())
 			return
 		}

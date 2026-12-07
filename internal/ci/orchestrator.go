@@ -57,6 +57,10 @@ func LoadPipelines(ctx context.Context, g *gitx.Repo, sha string) (map[string]*P
 			}
 		}
 	}
+	if len(files) > MaxPipelineFiles {
+		errs[PipelineDir] = fmt.Errorf("too many pipeline files (%d, max %d)", len(files), MaxPipelineFiles)
+		files = files[:MaxPipelineFiles]
+	}
 	for _, f := range files {
 		data, _, err := g.Blob(ctx, sha, f, 1<<20)
 		if err != nil {

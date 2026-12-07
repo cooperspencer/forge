@@ -50,7 +50,11 @@ type Config struct {
 	// Network is the Docker network job containers join (docker executor),
 	// e.g. the compose network so jobs reach the server by service name.
 	Network string
-	Version string
+	// Container resource limits for the docker executor.
+	Memory    string // e.g. "2g", "512m" (--memory)
+	CPUs      string // e.g. "2", "1.5" (--cpus)
+	PidsLimit int    // --pids-limit (0 = default 512, <0 = unlimited)
+	Version   string
 }
 
 type Runner struct {
@@ -424,7 +428,17 @@ func (r *Runner) runJob(ctx context.Context, p *ci.JobPayload, out *logShipper) 
 	case "shell":
 		ex = &shellExecutor{dir: ws, env: env}
 	default:
-		d := &dockerExecutor{bin: r.cfg.Docker, name: fmt.Sprintf("forge-job-%d-%d", p.JobID, time.Now().Unix()), image: p.Spec.Image, ws: ws, env: env, network: r.cfg.Network}
+		d := &dockerExecutor{
+			bin:       r.cfg.Docker,
+			name:      fmt.Sprintf("forge-job-%d-%d", p.JobID, time.Now().Unix()),
+			image:     p.Spec.Image,
+			ws:        ws,
+			env:       env,
+			network:   r.cfg.Network,
+			memory:    r.cfg.Memory,
+			cpus:      r.cfg.CPUs,
+			pidsLimit: r.cfg.PidsLimit,
+		}
 		if r.cfg.DockerSocket != "" {
 			if p.Spec.Fork {
 				out.Printf("%s[forge] pull request from a fork: the Docker socket is not available%s\n", cDim, cReset)

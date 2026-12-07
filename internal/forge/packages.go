@@ -226,10 +226,22 @@ func (f *Forge) StoreBlob(ctx context.Context, tmp, expect string) (digest strin
 	return digest, size, f.Store.PutBlob(ctx, digest, size)
 }
 
-var ErrDigestMismatch = errors.New("digest mismatch")
+var (
+	ErrDigestMismatch  = errors.New("digest mismatch")
+	ErrPackageTooLarge = errors.New("package blob exceeds server size limit")
+)
 
-// IngestBlob streams r into the blob store.
-func (f *Forge) IngestBlob(ctx context.Context, r io.Reader, expect string) (string, int64, error) {
+// PackageMaxBytes returns the configured per-blob upload limit (0 = unlimited).
+func (f *Forge) PackageMaxBytes() int64 {
+	if f.Cfg.Packages.MaxBlobMB <= 0 {
+		return 0
+	}
+	return int64(f.Cfg.Packages.MaxBlobMB) << 20
+}
+
+// StageBlob streams r into a temporary upload file without holding pkgMu,
+// enforcing the configured per-blob size limit.
+func (f *Forge) StageBlob(r io.Reader) (string, int64, error) {
 	tmp := f.UploadPath("put-" + newID())
 	if err := os.MkdirAll(filepath.Dir(tmp), 0o755); err != nil {
 		return "", 0, err
@@ -238,12 +250,30 @@ func (f *Forge) IngestBlob(ctx context.Context, r io.Reader, expect string) (str
 	if err != nil {
 		return "", 0, err
 	}
-	_, err = io.Copy(fh, r)
+	src := r
+	limit := f.PackageMaxBytes()
+	if limit > 0 {
+		src = io.LimitReader(r, limit+1)
+	}
+	n, err := io.Copy(fh, src)
 	if cerr := fh.Close(); err == nil {
 		err = cerr
 	}
 	if err != nil {
 		os.Remove(tmp)
+		return "", 0, err
+	}
+	if limit > 0 && n > limit {
+		os.Remove(tmp)
+		return "", 0, fmt.Errorf("%w (%d MB)", ErrPackageTooLarge, f.Cfg.Packages.MaxBlobMB)
+	}
+	return tmp, n, nil
+}
+
+// IngestBlob streams r into the blob store.
+func (f *Forge) IngestBlob(ctx context.Context, r io.Reader, expect string) (string, int64, error) {
+	tmp, _, err := f.StageBlob(r)
+	if err != nil {
 		return "", 0, err
 	}
 	return f.StoreBlob(ctx, tmp, expect)
@@ -275,11 +305,31 @@ func (f *Forge) StartUpload(ctx context.Context, p *store.Package) (string, erro
 
 // AppendUpload appends r to the session and returns the new total size.
 func (f *Forge) AppendUpload(ctx context.Context, u *store.Upload, r io.Reader) (int64, error) {
+	limit := f.PackageMaxBytes()
+	if limit > 0 && u.Size >= limit {
+		// Check if there is at least one more byte in r before failing.
+		var buf [1]byte
+		if n, _ := r.Read(buf[:]); n > 0 {
+			return u.Size, fmt.Errorf("%w (%d MB)", ErrPackageTooLarge, f.Cfg.Packages.MaxBlobMB)
+		}
+		return u.Size, nil
+	}
 	fh, err := os.OpenFile(f.UploadPath(u.ID), os.O_WRONLY|os.O_APPEND, 0)
 	if err != nil {
 		return 0, err
 	}
-	n, err := io.Copy(fh, r)
+	src := r
+	var rem int64
+	if limit > 0 {
+		rem = limit - u.Size
+		src = io.LimitReader(r, rem+1)
+	}
+	n, err := io.Copy(fh, src)
+	if limit > 0 && n > rem {
+		fh.Truncate(u.Size)
+		fh.Close()
+		return u.Size, fmt.Errorf("%w (%d MB)", ErrPackageTooLarge, f.Cfg.Packages.MaxBlobMB)
+	}
 	if cerr := fh.Close(); err == nil {
 		err = cerr
 	}

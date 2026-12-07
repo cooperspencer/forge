@@ -7,19 +7,25 @@ import (
 	"sync"
 )
 
+// DefaultMaxLogBytes caps a single job's persisted log file.
+const DefaultMaxLogBytes int64 = 16 << 20
+
+const logTruncatedNotice = "\n[forge] log truncated at size limit\n"
+
 // LogStore persists job logs as plain files and fans out appended chunks to
 // live subscribers (TUI sessions, API streams).
 type LogStore struct {
-	dir  string
-	mu   sync.Mutex
-	subs map[int64]map[chan []byte]struct{}
+	dir      string
+	MaxBytes int64 // maximum bytes persisted per job (0 = unlimited)
+	mu       sync.Mutex
+	subs     map[int64]map[chan []byte]struct{}
 }
 
 func NewLogStore(dir string) (*LogStore, error) {
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return nil, err
 	}
-	return &LogStore{dir: dir, subs: map[int64]map[chan []byte]struct{}{}}, nil
+	return &LogStore{dir: dir, MaxBytes: DefaultMaxLogBytes, subs: map[int64]map[chan []byte]struct{}{}}, nil
 }
 
 func (l *LogStore) path(jobID int64) string {
@@ -35,6 +41,19 @@ func (l *LogStore) Append(jobID int64, b []byte) error {
 	f, err := os.OpenFile(l.path(jobID), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o644)
 	if err != nil {
 		return err
+	}
+	if l.MaxBytes > 0 {
+		if st, serr := f.Stat(); serr == nil {
+			cur := st.Size()
+			if cur >= l.MaxBytes {
+				f.Close()
+				return nil
+			}
+			if cur+int64(len(b)) > l.MaxBytes {
+				rem := l.MaxBytes - cur
+				b = append(append([]byte(nil), b[:rem]...), logTruncatedNotice...)
+			}
+		}
 	}
 	_, err = f.Write(b)
 	f.Close()

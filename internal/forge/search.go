@@ -44,6 +44,14 @@ type CodeQuery struct {
 	PerRepo int // matches per repository (default 100)
 }
 
+const (
+	maxSearchQueryBytes = 500
+	maxSearchPaths      = 20
+	maxSearchLimit      = 1000
+	maxSearchPerRepo    = 200
+	maxConcurrentGreps  = 8
+)
+
 // ParseCodeQuery turns "foo bar path:*.go repo:api" into a CodeQuery.
 func ParseCodeQuery(q string) (CodeQuery, error) {
 	var cq CodeQuery
@@ -52,6 +60,9 @@ func ParseCodeQuery(q string) (CodeQuery, error) {
 		k, v, ok := strings.Cut(tok, ":")
 		switch {
 		case ok && k == "path" && v != "":
+			if len(cq.Paths) >= maxSearchPaths {
+				return cq, fmt.Errorf("too many path filters (max %d)", maxSearchPaths)
+			}
 			cq.Paths = append(cq.Paths, v)
 		case ok && k == "repo" && v != "":
 			cq.Repos = append(cq.Repos, strings.ToLower(v))
@@ -66,6 +77,9 @@ func ParseCodeQuery(q string) (CodeQuery, error) {
 		}
 	}
 	text := strings.Join(words, " ")
+	if len(text) > maxSearchQueryBytes {
+		return cq, fmt.Errorf("search query too long (max %d bytes)", maxSearchQueryBytes)
+	}
 	if len(text) > 2 && strings.HasPrefix(text, "/") && strings.HasSuffix(text, "/") {
 		cq.Regex, text = true, text[1:len(text)-1]
 		if _, err := regexp.Compile(text); err != nil {
@@ -141,14 +155,25 @@ type CodeResult struct {
 	Took      time.Duration
 }
 
+func (f *Forge) grepSem() chan struct{} {
+	f.searchOnce.Do(func() {
+		f.searchSem = make(chan struct{}, maxConcurrentGreps)
+	})
+	return f.searchSem
+}
+
 // SearchCode searches one repository (scope != nil) or all the actor can read.
 func (f *Forge) SearchCode(ctx context.Context, actor *store.User, scope *store.Repo, q CodeQuery) (*CodeResult, error) {
 	start := time.Now()
 	if q.Limit <= 0 {
 		q.Limit = 300
+	} else if q.Limit > maxSearchLimit {
+		q.Limit = maxSearchLimit
 	}
 	if q.PerRepo <= 0 {
 		q.PerRepo = 100
+	} else if q.PerRepo > maxSearchPerRepo {
+		q.PerRepo = maxSearchPerRepo
 	}
 	var repos []*store.Repo
 	if scope != nil {
@@ -181,13 +206,26 @@ func (f *Forge) SearchCode(ctx context.Context, actor *store.User, scope *store.
 	results := make([][]CodeMatch, len(repos))
 	truncated := make([]bool, len(repos))
 	var wg sync.WaitGroup
-	sem := make(chan struct{}, 4)
+	globalSem := f.grepSem()
+	localSem := make(chan struct{}, 4)
 	for i, r := range repos {
 		wg.Add(1)
 		go func(i int, r *store.Repo) {
 			defer wg.Done()
-			sem <- struct{}{}
-			defer func() { <-sem }()
+			select {
+			case localSem <- struct{}{}:
+				defer func() { <-localSem }()
+			case <-ctx.Done():
+				truncated[i] = true
+				return
+			}
+			select {
+			case globalSem <- struct{}{}:
+				defer func() { <-globalSem }()
+			case <-ctx.Done():
+				truncated[i] = true
+				return
+			}
 			results[i], truncated[i] = f.grepRepo(ctx, r, q)
 		}(i, r)
 	}
@@ -278,7 +316,7 @@ func (f *Forge) grepRepo(ctx context.Context, r *store.Repo, q CodeQuery) ([]Cod
 	defer c.Wait()
 	var ms []CodeMatch
 	sc := bufio.NewScanner(out)
-	sc.Buffer(make([]byte, 64<<10), 4<<20)
+	sc.Buffer(make([]byte, 64<<10), 1<<20)
 	prefix := ref + ":"
 	for sc.Scan() {
 		// <ref>:<path>\0<line>\0<text>

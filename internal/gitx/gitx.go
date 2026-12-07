@@ -9,6 +9,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -383,20 +384,73 @@ func (r *Repo) Tree(ctx context.Context, rev, path string) ([]TreeEntry, error) 
 	return entries, nil
 }
 
-// Blob returns file content at rev:path, truncated to max bytes (0 = unlimited).
+// Blob returns file content at rev:path, reading at most max+1 bytes when
+// max > 0 so huge blobs are never buffered entirely into memory.
 func (r *Repo) Blob(ctx context.Context, rev, path string, max int64) ([]byte, bool, error) {
 	if err := safe(rev); err != nil {
 		return nil, false, err
 	}
-	out, err := r.run(ctx, nil, "cat-file", "blob", rev+":"+strings.Trim(path, "/"))
+	if strings.IndexByte(path, 0) >= 0 {
+		return nil, false, ErrNotFound
+	}
+	spec := rev + ":" + strings.Trim(path, "/")
+	if max <= 0 {
+		out, err := r.run(ctx, nil, "cat-file", "blob", spec)
+		if err != nil {
+			return nil, false, err
+		}
+		return out, false, nil
+	}
+	bctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	c := r.cmd(bctx, "cat-file", "blob", spec)
+	stdout, err := c.StdoutPipe()
 	if err != nil {
 		return nil, false, err
 	}
-	truncated := false
-	if max > 0 && int64(len(out)) > max {
-		out, truncated = out[:max], true
+	var stderr bytes.Buffer
+	c.Stderr = &stderr
+	if err := c.Start(); err != nil {
+		return nil, false, err
 	}
-	return out, truncated, nil
+	out, rerr := io.ReadAll(io.LimitReader(stdout, max+1))
+	if int64(len(out)) > max {
+		cancel()
+		c.Wait()
+		return out[:max], true, nil
+	}
+	werr := c.Wait()
+	if rerr != nil {
+		return nil, false, rerr
+	}
+	if werr != nil {
+		return nil, false, ErrNotFound
+	}
+	return out, false, nil
+}
+
+// StreamBlob verifies rev:path is a blob and streams its contents directly to w
+// without buffering the entire file in memory.
+func (r *Repo) StreamBlob(ctx context.Context, rev, path string, w io.Writer) error {
+	if err := safe(rev); err != nil {
+		return err
+	}
+	if strings.IndexByte(path, 0) >= 0 {
+		return ErrNotFound
+	}
+	spec := rev + ":" + strings.Trim(path, "/")
+	typ, err := r.run(ctx, nil, "cat-file", "-t", spec)
+	if err != nil || strings.TrimSpace(string(typ)) != "blob" {
+		return ErrNotFound
+	}
+	c := r.cmd(ctx, "cat-file", "blob", spec)
+	c.Stdout = w
+	var stderr bytes.Buffer
+	c.Stderr = &stderr
+	if err := c.Run(); err != nil {
+		return fmt.Errorf("git cat-file: %w: %s", err, strings.TrimSpace(stderr.String()))
+	}
+	return nil
 }
 
 func IsBinary(b []byte) bool {

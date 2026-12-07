@@ -122,7 +122,7 @@ func writeErr(w http.ResponseWriter, err error) {
 	switch {
 	case errors.Is(err, forge.ErrForbidden), errors.Is(err, store.ErrScope):
 		code = http.StatusForbidden
-	case errors.Is(err, store.ErrNotFound):
+	case errors.Is(err, store.ErrNotFound), errors.Is(err, gitx.ErrNotFound):
 		code = http.StatusNotFound
 	case errors.Is(err, errUnauthorized):
 		code = http.StatusUnauthorized

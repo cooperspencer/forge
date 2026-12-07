@@ -89,6 +89,10 @@ func (s *Server) genericHandler(fn genericFunc) http.HandlerFunc {
 				writeJSON(w, http.StatusConflict, map[string]string{"error": err.Error()})
 				return
 			}
+			if errors.Is(err, forge.ErrPackageTooLarge) {
+				writeJSON(w, http.StatusRequestEntityTooLarge, map[string]string{"error": err.Error()})
+				return
+			}
 			writeErr(w, err)
 		}
 	}
@@ -103,9 +107,15 @@ func (s *Server) genericPut(w http.ResponseWriter, r *http.Request, q *genericRe
 	if _, err := s.F.Store.File(ctx, p.ID, q.ver, q.file); err == nil {
 		return fmt.Errorf("%w: %s %s/%s; delete it first", store.ErrExists, p.FullName(), q.ver, q.file)
 	}
+	// Stage the upload body before acquiring pkgMu so slow clients cannot
+	// block garbage collection or other package operations.
+	tmp, _, err := s.F.StageBlob(r.Body)
+	if err != nil {
+		return err
+	}
 	unlock := s.F.LockPackages()
 	defer unlock()
-	digest, size, err := s.F.IngestBlob(ctx, r.Body, "")
+	digest, size, err := s.F.StoreBlob(ctx, tmp, "")
 	if err != nil {
 		return err
 	}

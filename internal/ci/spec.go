@@ -18,6 +18,12 @@ import (
 const (
 	RootFile    = ".forge.yml"
 	PipelineDir = ".forge/pipelines"
+
+	MaxPipelineJobs  = 256 // total expanded jobs per pipeline
+	MaxMatrixCells   = 128 // maximum matrix combinations per job
+	MaxPipelineFiles = 32  // maximum pipeline files loaded per commit
+	MaxJobSteps      = 100 // maximum steps per job
+	MaxJobTimeout    = 24 * time.Hour
 )
 
 func IsPipelineFile(p string) bool {
@@ -209,6 +215,7 @@ func (p *Pipeline) validate() error {
 			}
 		}
 	}
+	totalJobs := 0
 	for k, j := range p.Jobs {
 		if j == nil {
 			return fmt.Errorf("job %q is empty", k)
@@ -222,6 +229,9 @@ func (p *Pipeline) validate() error {
 		if len(j.Steps) == 0 {
 			return fmt.Errorf("job %q: at least one step is required", k)
 		}
+		if len(j.Steps) > MaxJobSteps {
+			return fmt.Errorf("job %q: too many steps (%d, max %d)", k, len(j.Steps), MaxJobSteps)
+		}
 		for ek, ev := range j.Env {
 			if err := ValidEnvName(ek); err != nil {
 				return fmt.Errorf("job %q env: %w", k, err)
@@ -230,6 +240,7 @@ func (p *Pipeline) validate() error {
 				return fmt.Errorf("job %q env %q: value contains NUL byte", k, ek)
 			}
 		}
+		cells := 1
 		for mk, mvs := range j.Matrix {
 			if err := ValidEnvName("MATRIX_" + strings.ToUpper(strings.ReplaceAll(mk, "-", "_"))); err != nil {
 				return fmt.Errorf("job %q matrix key %q: %w", k, mk, err)
@@ -239,6 +250,14 @@ func (p *Pipeline) validate() error {
 					return fmt.Errorf("job %q matrix %q: value contains NUL byte", k, mk)
 				}
 			}
+			if len(mvs) > MaxMatrixCells || (len(mvs) > 0 && cells > MaxMatrixCells/len(mvs)) {
+				return fmt.Errorf("job %q: matrix expands beyond %d combinations", k, MaxMatrixCells)
+			}
+			cells *= len(mvs)
+		}
+		totalJobs += cells
+		if totalJobs > MaxPipelineJobs {
+			return fmt.Errorf("pipeline expands to more than %d jobs", MaxPipelineJobs)
 		}
 		for _, n := range j.Needs {
 			if _, ok := p.Jobs[n]; !ok {
@@ -253,8 +272,12 @@ func (p *Pipeline) validate() error {
 			j.Secrets[i] = n
 		}
 		if j.Timeout != "" {
-			if _, err := time.ParseDuration(j.Timeout); err != nil {
+			d, err := time.ParseDuration(j.Timeout)
+			if err != nil {
 				return fmt.Errorf("job %q: bad timeout: %v", k, err)
+			}
+			if d <= 0 || d > MaxJobTimeout {
+				return fmt.Errorf("job %q: timeout must be between 1s and %s", k, MaxJobTimeout)
 			}
 		}
 	}
@@ -464,6 +487,9 @@ func matrixCells(m map[string][]string) []map[string]string {
 		var next []map[string]string
 		for _, c := range cells {
 			for _, v := range m[k] {
+				if len(next) >= MaxMatrixCells {
+					break
+				}
 				n := make(map[string]string, len(c)+1)
 				for kk, vv := range c {
 					n[kk] = vv

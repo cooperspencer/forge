@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 
@@ -52,11 +53,16 @@ func exitCode(err error) (int, error) {
 
 // ---------------------------------------------------------------- docker
 
+const defaultPidsLimit = 512
+
 // dockerExecutor starts one long-lived container per job (so state carries
 // across steps) and runs each step with `docker exec`.
 type dockerExecutor struct {
 	bin, name, image, ws, network string
 	socket                        string // host Docker socket to mount, if any
+	memory                        string // --memory limit (e.g. "2g"), optional
+	cpus                          string // --cpus limit (e.g. "2"), optional
+	pidsLimit                     int    // --pids-limit (0 = defaultPidsLimit, <0 = disabled)
 	env                           map[string]string
 	multi                         map[string]string // env vars containing CR/LF, passed via exec stdin
 	started                       bool
@@ -157,7 +163,21 @@ func (d *dockerExecutor) Start(ctx context.Context, out io.Writer) error {
 		}
 	}
 	args := []string{"run", "-d", "--name", d.name, "--label", "forge.job=1",
+		"--security-opt=no-new-privileges:true", "--cap-drop=ALL",
 		"-v", d.ws + ":/workspace", "-w", "/workspace", "--entrypoint", "sh"}
+	pids := d.pidsLimit
+	if pids == 0 {
+		pids = defaultPidsLimit
+	}
+	if pids > 0 {
+		args = append(args, "--pids-limit", strconv.Itoa(pids))
+	}
+	if d.memory != "" {
+		args = append(args, "--memory", d.memory)
+	}
+	if d.cpus != "" {
+		args = append(args, "--cpus", d.cpus)
+	}
 	if d.network != "" {
 		args = append(args, "--network", d.network)
 	}

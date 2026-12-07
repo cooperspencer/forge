@@ -187,6 +187,8 @@ func (s *Server) lfsBase(r *http.Request) string {
 	return scheme + "://" + r.Host
 }
 
+const maxLFSBatchObjects = 1000
+
 func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, repo *store.Repo, canWrite bool) {
 	var req struct {
 		Operation string      `json:"operation"`
@@ -194,8 +196,12 @@ func (s *Server) lfsBatch(w http.ResponseWriter, r *http.Request, repo *store.Re
 		Objects   []lfsObject `json:"objects"`
 		HashAlgo  string      `json:"hash_algo"`
 	}
-	if err := json.NewDecoder(io.LimitReader(r.Body, 10<<20)).Decode(&req); err != nil {
+	if err := json.NewDecoder(io.LimitReader(r.Body, 2<<20)).Decode(&req); err != nil {
 		lfsError(w, http.StatusUnprocessableEntity, "invalid JSON")
+		return
+	}
+	if len(req.Objects) > maxLFSBatchObjects {
+		lfsError(w, http.StatusRequestEntityTooLarge, fmt.Sprintf("too many objects in batch (max %d)", maxLFSBatchObjects))
 		return
 	}
 	if req.HashAlgo != "" && req.HashAlgo != "sha256" {

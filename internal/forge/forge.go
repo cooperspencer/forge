@@ -47,7 +47,9 @@ type Forge struct {
 	sched    scheduleCache  // scheduled pipelines
 	renameMu sync.Mutex     // user renames move repository directories
 	lfsMu    sync.Mutex     // LFS uploads vs. LFS garbage collection
-	mirrors  mirrorRunner   // mirror sync scheduling
+	mirrors    mirrorRunner // mirror sync scheduling
+	searchOnce sync.Once
+	searchSem  chan struct{} // global concurrency cap for git grep
 }
 
 func New(cfg *config.Config, log zerolog.Logger) (*Forge, error) {
@@ -68,6 +70,7 @@ func New(cfg *config.Config, log zerolog.Logger) (*Forge, error) {
 	if err != nil {
 		return nil, err
 	}
+	logs.MaxBytes = int64(cfg.CI.MaxLogMB) << 20
 	secret, err := loadSecret(cfg.Path("secret.key"))
 	if err != nil {
 		return nil, err

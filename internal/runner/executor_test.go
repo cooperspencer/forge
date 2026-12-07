@@ -78,10 +78,12 @@ esac
 
 	multiVal := "-----BEGIN KEY-----\nabc'def$HOME`id`\n-----END KEY-----\n"
 	d := &dockerExecutor{
-		bin:   fakeDocker,
-		name:  "forge-test-job",
-		image: "alpine:3",
-		ws:    dir,
+		bin:    fakeDocker,
+		name:   "forge-test-job",
+		image:  "alpine:3",
+		ws:     dir,
+		memory: "2g",
+		cpus:   "1.5",
 		env: map[string]string{
 			"DOCKER_HOST":   "tcp://attacker.invalid:2375",
 			"DOCKER_CONFIG": "/workspace/.docker",
@@ -128,6 +130,17 @@ esac
 	}
 	if !strings.Contains(argsStr, "--env-file") {
 		t.Fatalf("expected --env-file in docker run args, got:\n%s", argsStr)
+	}
+	for _, want := range []string{
+		"--security-opt=no-new-privileges:true",
+		"--cap-drop=ALL",
+		"--pids-limit\n512",
+		"--memory\n2g",
+		"--cpus\n1.5",
+	} {
+		if !strings.Contains(argsStr, want) {
+			t.Errorf("docker run args missing hardening flag %q; got:\n%s", want, argsStr)
+		}
 	}
 
 	// 3. Temp env file must have 0600 perms, contain single-line vars, exclude multi-line vars, and be removed after Start.

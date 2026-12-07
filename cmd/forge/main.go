@@ -53,7 +53,8 @@ func (serveCmd) Help() string {
   FORGE_ALLOW_REGISTRATION, FORGE_ANONYMOUS_READ, FORGE_INITIAL_ADMIN_KEYS,
   FORGE_INITIAL_ADMIN_NAME,
   FORGE_SECRET_KEY_FILE, FORGE_SECRET_KEY, FORGE_PACKAGES_ENABLED,
-  FORGE_CI_STALE_SECONDS, FORGE_CI_MAX_ARTIFACT_MB, FORGE_MIRROR_ALLOW_LOOPBACK,
+  FORGE_PACKAGES_MAX_BLOB_MB, FORGE_CI_STALE_SECONDS, FORGE_CI_MAX_ARTIFACT_MB,
+  FORGE_CI_MAX_LOG_MB, FORGE_MIRROR_ALLOW_LOOPBACK, FORGE_MIRROR_ALLOW_PRIVATE,
   FORGE_LFS_MAX_OBJECT_MB, FORGE_LOG_FORMAT (pretty|json),
   FORGE_LOG_LEVEL (debug|info|warn|error).
 "forge config" prints every option.`
@@ -70,6 +71,9 @@ type runnerCmd struct {
 	Registry     string `env:"FORGE_RUNNER_REGISTRY" placeholder:"HOST[:PORT]" help:"Registry jobs push to, if not the --server host."`
 	DockerSocket string `env:"FORGE_RUNNER_DOCKER_SOCKET" placeholder:"PATH" help:"Mount this Docker socket (e.g. /var/run/docker.sock) into jobs so they can build images; gives jobs root on this host."`
 	Network      string `env:"FORGE_RUNNER_NETWORK" help:"Docker network for job containers."`
+	Memory       string `env:"FORGE_RUNNER_MEMORY" placeholder:"SIZE" help:"Memory limit per job container (e.g. 2g, 512m)."`
+	CPUs         string `env:"FORGE_RUNNER_CPUS" placeholder:"N" help:"CPU limit per job container (e.g. 2, 1.5)."`
+	PidsLimit    int    `env:"FORGE_RUNNER_PIDS_LIMIT" default:"512" help:"Maximum PIDs per job container (-1 disables)."`
 	Debug        bool   `help:"Debug logging (same as --log-level debug)."`
 	LogFormat    string `env:"FORGE_LOG_FORMAT" default:"pretty" help:"pretty | json."`
 	LogLevel     string `env:"FORGE_LOG_LEVEL" default:"info" help:"debug | info | warn | error."`
@@ -283,7 +287,8 @@ func (cmd *runnerCmd) Run() error {
 		}
 	}
 	r, err := runner.New(runner.Config{Server: cmd.Server, Token: cmd.Token, Labels: ls, Concurrency: cmd.Concurrency, WorkDir: cmd.Workdir,
-		Executor: cmd.Executor, Docker: cmd.Docker, Registry: cmd.Registry, Network: cmd.Network, DockerSocket: cmd.DockerSocket, Version: version},
+		Executor: cmd.Executor, Docker: cmd.Docker, Registry: cmd.Registry, Network: cmd.Network, DockerSocket: cmd.DockerSocket,
+		Memory: cmd.Memory, CPUs: cmd.CPUs, PidsLimit: cmd.PidsLimit, Version: version},
 		newLogger(cmd.LogFormat, cmd.LogLevel, cmd.Debug))
 	if err != nil {
 		return err
