@@ -349,6 +349,17 @@ func indentLines(s, p string) string {
 
 var loadPipelines = ci.LoadPipelines
 
+func short(s string, n int) string {
+	if len(s) > n {
+		return s[:n]
+	}
+	return s
+}
+
+func shortDigest(d string) string {
+	return short(strings.TrimPrefix(d, "sha256:"), 12)
+}
+
 func sizeStr(n int64) string {
 	switch {
 	case n < 1024:

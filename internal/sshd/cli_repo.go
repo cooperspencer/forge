@@ -370,11 +370,11 @@ func (x *repoBranchesCmd) Run(c *CLI) error {
 		if b.Name == r.DefaultBranch {
 			mark = "*"
 		}
-		fmt.Fprintf(w, "%s branch\t%s\t%s\t%s\n", mark, b.Name, b.SHA[:8], b.Subject)
+		fmt.Fprintf(w, "%s branch\t%s\t%s\t%s\n", mark, b.Name, short(b.SHA, 8), b.Subject)
 	}
 	tags, _ := g.Tags(c.Ctx)
 	for _, t := range tags {
-		fmt.Fprintf(w, "  tag\t%s\t%s\t%s\n", t.Name, t.SHA[:8], t.Subject)
+		fmt.Fprintf(w, "  tag\t%s\t%s\t%s\n", t.Name, short(t.SHA, 8), t.Subject)
 	}
 	return w.Flush()
 }
@@ -424,10 +424,10 @@ type changeFlags struct {
 
 func printRevert(c *CLI, res *forge.RevertResult, verb string) {
 	if res.PR != nil {
-		fmt.Fprintf(c.Out, "opened #%d (%s → %s) with commit %s\n", res.PR.Number, res.Branch, res.PR.PR.BaseBranch, res.SHA[:8])
+		fmt.Fprintf(c.Out, "opened #%d (%s → %s) with commit %s\n", res.PR.Number, res.Branch, res.PR.PR.BaseBranch, short(res.SHA, 8))
 		return
 	}
-	fmt.Fprintf(c.Out, "%s on %s as %s\n", verb, res.Branch, res.SHA[:8])
+	fmt.Fprintf(c.Out, "%s on %s as %s\n", verb, res.Branch, short(res.SHA, 8))
 }
 
 type repoRevertCmd struct {

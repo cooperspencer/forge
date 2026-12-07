@@ -62,7 +62,7 @@ func (x *packageShowCmd) Run(c *CLI) error {
 		}
 		fmt.Fprintf(c.Out, "pull: docker pull %s:<tag>\n\n", ref)
 		for _, t := range tags {
-			fmt.Fprintf(c.Out, "%-24s %s  %8s  %-22s %s\n", t.Name, t.Digest[:19], human(c.F.ImageSize(c.Ctx, p, t.Digest)),
+			fmt.Fprintf(c.Out, "%-24s %s  %8s  %-22s %s\n", t.Name, short(t.Digest, 19), human(c.F.ImageSize(c.Ctx, p, t.Digest)),
 				c.F.ImageKind(c.Ctx, p, t.Digest), ts(t.UpdatedAt))
 		}
 	default:
@@ -72,7 +72,7 @@ func (x *packageShowCmd) Run(c *CLI) error {
 		}
 		fmt.Fprintln(c.Out)
 		for _, f := range files {
-			fmt.Fprintf(c.Out, "%-12s %-32s %8s  sha256:%s  %s\n", f.Version, f.Filename, human(f.Size), f.Digest[7:19], ts(f.CreatedAt))
+			fmt.Fprintf(c.Out, "%-12s %-32s %8s  sha256:%s  %s\n", f.Version, f.Filename, human(f.Size), shortDigest(f.Digest), ts(f.CreatedAt))
 		}
 		if len(files) > 0 {
 			fmt.Fprintf(c.Out, "\ndownload: curl -LO %s\n", c.F.GenericURL(p, files[0].Version, files[0].Filename))

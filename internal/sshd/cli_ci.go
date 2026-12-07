@@ -52,7 +52,7 @@ func (x *ciRunsCmd) Run(c *CLI) error {
 	w := c.table()
 	fmt.Fprintln(w, "RUN\tSTATUS\tPIPELINE\tTRIGGER\tREF\tSHA\tDURATION\tCREATED")
 	for _, run := range runs {
-		fmt.Fprintf(w, "#%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", run.Number, run.Status, run.Pipeline, run.Trigger, run.Ref, run.SHA[:8], run.Duration(), ts(run.CreatedAt))
+		fmt.Fprintf(w, "#%d\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", run.Number, run.Status, run.Pipeline, run.Trigger, run.Ref, short(run.SHA, 8), run.Duration(), ts(run.CreatedAt))
 	}
 	return w.Flush()
 }
@@ -66,7 +66,7 @@ func (x *ciViewCmd) Run(c *CLI) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(c.Out, "%s #%d: %s (%s %s @ %s)\n", run.Pipeline, run.Number, run.Status, run.Trigger, run.Ref, run.SHA[:8])
+	fmt.Fprintf(c.Out, "%s #%d: %s (%s %s @ %s)\n", run.Pipeline, run.Number, run.Status, run.Trigger, run.Ref, short(run.SHA, 8))
 	if run.Error != "" {
 		fmt.Fprintf(c.Out, "error: %s\n", run.Error)
 	}
@@ -170,7 +170,7 @@ func (x *ciApproveCmd) Run(c *CLI) error {
 	if err := c.F.ApproveRun(c.Ctx, c.User, r, run); err != nil {
 		return err
 	}
-	fmt.Fprintf(c.Out, "approved %s #%d (%s); it will run without secrets\n", run.Pipeline, run.Number, run.SHA[:min(8, len(run.SHA))])
+	fmt.Fprintf(c.Out, "approved %s #%d (%s); it will run without secrets\n", run.Pipeline, run.Number, short(run.SHA, 8))
 	return nil
 }
 

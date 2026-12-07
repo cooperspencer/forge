@@ -306,7 +306,7 @@ func (x *prMergeCmd) Run(c *CLI) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(c.Out, "merged #%d as %s\n", i.Number, sha[:8])
+	fmt.Fprintf(c.Out, "merged #%d as %s\n", i.Number, short(sha, 8))
 	return nil
 }
 
@@ -367,7 +367,7 @@ func (x *prRevisionsCmd) Run(c *CLI) error {
 	w := c.table()
 	fmt.Fprintln(w, "REV\tHEAD\tBASE\tPUSHED BY\tWHEN")
 	for _, v := range revs {
-		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\n", v.N, v.HeadSHA[:8], v.BaseSHA[:8], v.Pusher, ts(v.CreatedAt))
+		fmt.Fprintf(w, "%d\t%s\t%s\t%s\t%s\n", v.N, short(v.HeadSHA, 8), short(v.BaseSHA, 8), v.Pusher, ts(v.CreatedAt))
 	}
 	return w.Flush()
 }
@@ -391,7 +391,7 @@ func (x *prInterdiffCmd) Run(c *CLI) error {
 	}
 	fmt.Fprintf(c.Out, "revision %d → %d", d.From.N, d.To.N)
 	if d.Rebased {
-		fmt.Fprintf(c.Out, " (rebased: base %s → %s)", d.From.BaseSHA[:8], d.To.BaseSHA[:8])
+		fmt.Fprintf(c.Out, " (rebased: base %s → %s)", short(d.From.BaseSHA, 8), short(d.To.BaseSHA, 8))
 	}
 	fmt.Fprintln(c.Out)
 	for _, ch := range d.Changes {
