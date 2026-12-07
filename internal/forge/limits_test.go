@@ -9,6 +9,7 @@ import (
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
 func TestParseCodeQueryLimits(t *testing.T) {
@@ -21,6 +22,13 @@ func TestParseCodeQueryLimits(t *testing.T) {
 	}
 	if _, err := ParseCodeQuery("hello " + strings.Join(paths, " ")); err == nil {
 		t.Error("excessive path filters were accepted")
+	}
+
+	// truncateUTF8 must never split a multi-byte UTF-8 rune.
+	s := strings.Repeat("é", 250) // 500 bytes, 2 bytes per rune
+	got := truncateUTF8(s, 399)
+	if !utf8.ValidString(got) || len(got) != 398 {
+		t.Errorf("truncateUTF8(399) valid=%v len=%d, want valid=true len=398", utf8.ValidString(got), len(got))
 	}
 }
 

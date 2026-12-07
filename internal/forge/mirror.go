@@ -935,9 +935,10 @@ func (f *Forge) pullMirror(ctx context.Context, r *store.Repo, m *store.Mirror) 
 			for _, l := range strings.Split(out, "\n") {
 				if b, ok := strings.CutPrefix(l, "ref: refs/heads/"); ok {
 					if br, _, ok := strings.Cut(b, "\tHEAD"); ok && br != "" {
-						r.DefaultBranch = br
-						g.SetHead(ctx, br)
-						f.Store.UpdateRepo(ctx, r)
+						if err := g.SetHead(ctx, br); err == nil {
+							r.DefaultBranch = br
+							f.Store.UpdateRepo(ctx, r)
+						}
 					}
 				}
 			}

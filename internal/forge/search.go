@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/cooperspencer/forge/internal/gitx"
 	"github.com/cooperspencer/forge/internal/store"
@@ -326,10 +327,7 @@ func (f *Forge) grepRepo(ctx context.Context, r *store.Repo, q CodeQuery) ([]Cod
 			continue
 		}
 		n, _ := strconv.Atoi(string(parts[1]))
-		text := string(parts[2])
-		if len(text) > 400 {
-			text = text[:400]
-		}
+		text := truncateUTF8(string(parts[2]), 400)
 		ms = append(ms, CodeMatch{Repo: r, Ref: r.DefaultBranch, Path: strings.TrimPrefix(string(parts[0]), prefix), Line: n, Text: text})
 		if len(ms) >= q.PerRepo {
 			cancel()
@@ -337,4 +335,17 @@ func (f *Forge) grepRepo(ctx context.Context, r *store.Repo, q CodeQuery) ([]Cod
 		}
 	}
 	return ms, false
+}
+
+// truncateUTF8 returns a prefix of s of at most maxBytes bytes without
+// splitting a multi-byte UTF-8 rune.
+func truncateUTF8(s string, maxBytes int) string {
+	if len(s) <= maxBytes {
+		return s
+	}
+	n := maxBytes
+	for n > 0 && !utf8.RuneStart(s[n]) {
+		n--
+	}
+	return s[:n]
 }

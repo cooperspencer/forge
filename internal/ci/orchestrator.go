@@ -177,7 +177,7 @@ func (o *Orchestrator) Advance(ctx context.Context, runID int64) error {
 	if err != nil {
 		return err
 	}
-	for pass := 0; pass < 8; pass++ { // unblocking can cascade (skips)
+	for pass := 0; ; pass++ { // unblocking/skipping can cascade through arbitrary DAG depths
 		jobs, err := o.Store.Jobs(ctx, runID)
 		if err != nil {
 			return err
@@ -213,7 +213,7 @@ func (o *Orchestrator) Advance(ctx context.Context, runID int64) error {
 			o.Store.SetJobStatus(ctx, j.ID, next)
 			changed = true
 		}
-		if !changed {
+		if !changed || pass >= len(jobs) {
 			break
 		}
 	}

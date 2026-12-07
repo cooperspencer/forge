@@ -82,6 +82,17 @@ func TestBlobBoundedAndStreamBlob(t *testing.T) {
 	if err := r.StreamBlob(ctx, "main", "nope", &buf); !errors.Is(err, ErrNotFound) || buf.Len() != 0 {
 		t.Errorf("StreamBlob(missing) = %v (wrote %d), want ErrNotFound", err, buf.Len())
 	}
+
+	// Negative skip is clamped to 0 and invalid path chars are rejected.
+	if cs, err := r.Log(ctx, "main", -5, 10, ""); err != nil || len(cs) != 1 {
+		t.Errorf("Log(skip=-5) = %d, %v; want 1 commit", len(cs), err)
+	}
+	if _, err := r.Tree(ctx, "main", "bad\npath"); !errors.Is(err, ErrBadArg) {
+		t.Errorf("Tree(control char) = %v, want ErrBadArg", err)
+	}
+	if _, _, err := r.Blob(ctx, "main", "bad\x00path", 10); !errors.Is(err, ErrBadArg) {
+		t.Errorf("Blob(control char) = %v, want ErrBadArg", err)
+	}
 }
 
 func TestCleanEnvStripsSecrets(t *testing.T) {

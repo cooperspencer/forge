@@ -208,6 +208,7 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		a.stack = append(a.stack, msg.p)
 		return a, msg.p.Init()
 	case replaceMsg:
+		closePage(a.top())
 		w, h := a.contentSize()
 		msg.p.SetSize(w, h)
 		a.stack[len(a.stack)-1] = msg.p

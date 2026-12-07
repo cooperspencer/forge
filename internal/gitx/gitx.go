@@ -288,6 +288,12 @@ func (r *Repo) Log(ctx context.Context, rev string, skip, limit int, path string
 	if err := safe(rev, path); err != nil {
 		return nil, err
 	}
+	if skip < 0 {
+		skip = 0
+	}
+	if limit < 0 {
+		limit = 0
+	}
 	args := []string{"log", "--format=" + logFormat, fmt.Sprintf("--skip=%d", skip), fmt.Sprintf("--max-count=%d", limit), "--end-of-options", rev, "--"}
 	if path != "" {
 		args = append(args, path)
@@ -363,7 +369,7 @@ type TreeEntry struct {
 func (e TreeEntry) IsDir() bool { return e.Type == "tree" }
 
 func (r *Repo) Tree(ctx context.Context, rev, path string) ([]TreeEntry, error) {
-	if err := safe(rev); err != nil {
+	if err := safe(rev, path); err != nil {
 		return nil, err
 	}
 	spec := rev + "^{tree}"
@@ -399,11 +405,8 @@ func (r *Repo) Tree(ctx context.Context, rev, path string) ([]TreeEntry, error) 
 // Blob returns file content at rev:path, reading at most max+1 bytes when
 // max > 0 so huge blobs are never buffered entirely into memory.
 func (r *Repo) Blob(ctx context.Context, rev, path string, max int64) ([]byte, bool, error) {
-	if err := safe(rev); err != nil {
+	if err := safe(rev, path); err != nil {
 		return nil, false, err
-	}
-	if strings.IndexByte(path, 0) >= 0 {
-		return nil, false, ErrNotFound
 	}
 	spec := rev + ":" + strings.Trim(path, "/")
 	if max <= 0 {
@@ -444,11 +447,8 @@ func (r *Repo) Blob(ctx context.Context, rev, path string, max int64) ([]byte, b
 // StreamBlob verifies rev:path is a blob and streams its contents directly to w
 // without buffering the entire file in memory.
 func (r *Repo) StreamBlob(ctx context.Context, rev, path string, w io.Writer) error {
-	if err := safe(rev); err != nil {
+	if err := safe(rev, path); err != nil {
 		return err
-	}
-	if strings.IndexByte(path, 0) >= 0 {
-		return ErrNotFound
 	}
 	spec := rev + ":" + strings.Trim(path, "/")
 	typ, err := r.run(ctx, nil, "cat-file", "-t", spec)

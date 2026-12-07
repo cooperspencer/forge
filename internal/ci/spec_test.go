@@ -1,8 +1,13 @@
 package ci
 
 import (
+	"context"
+	"fmt"
+	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/cooperspencer/forge/internal/store"
 )
 
 func TestParseAndExpand(t *testing.T) {
@@ -203,5 +208,55 @@ func TestGlobAnyDoubleStar(t *testing.T) {
 		if got := globAny([]string{tc.pat}, tc.name); got != tc.want {
 			t.Errorf("globAny(%q, %q) = %v, want %v", tc.pat, tc.name, got, tc.want)
 		}
+	}
+}
+
+func TestAdvanceDeepDAG(t *testing.T) {
+	ctx := context.Background()
+	st, err := store.Open(filepath.Join(t.TempDir(), "forge.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+
+	u, _ := st.CreateUser(ctx, "alice", true, false)
+	r, _ := st.CreateRepo(ctx, u.ID, "app", "", false, 0, "main")
+
+	// Build a 12-stage chain j0 -> j1 -> ... -> j11 (> old 8-pass limit).
+	const depth = 12
+	var jobs []store.NewJob
+	for i := 0; i < depth; i++ {
+		var needs []string
+		if i > 0 {
+			needs = []string{fmt.Sprintf("j%d", i-1)}
+		}
+		jobs = append(jobs, store.NewJob{
+			Key:   fmt.Sprintf("j%d", i),
+			Name:  fmt.Sprintf("j%d", i),
+			Spec:  `{}`,
+			Needs: needs,
+		})
+	}
+	run, err := st.CreateRun(ctx, &store.Run{RepoID: r.ID, Pipeline: "deep", Trigger: "push", Ref: "refs/heads/main", SHA: "abc"}, u.ID, jobs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	created, _ := st.Jobs(ctx, run.ID)
+	o := &Orchestrator{Store: st, Broker: NewBroker()}
+	if err := st.SetJobStatus(ctx, created[0].ID, store.StatusFailure); err != nil {
+		t.Fatal(err)
+	}
+	if err := o.Advance(ctx, run.ID); err != nil {
+		t.Fatal(err)
+	}
+	after, _ := st.Jobs(ctx, run.ID)
+	for i := 1; i < depth; i++ {
+		if after[i].Status != store.StatusSkipped {
+			t.Errorf("job j%d status = %q, want skipped", i, after[i].Status)
+		}
+	}
+	gotRun, _ := st.RunByID(ctx, run.ID)
+	if gotRun.Status != store.StatusFailure {
+		t.Errorf("run status = %q, want failure", gotRun.Status)
 	}
 }

@@ -647,6 +647,9 @@ func (s *Server) listCommits(w http.ResponseWriter, r *http.Request, u *store.Us
 		limit = 50
 	}
 	skip, _ := strconv.Atoi(q.Get("skip"))
+	if skip < 0 {
+		skip = 0
+	}
 	cs, err := s.F.Git(rp).Log(r.Context(), ref, skip, limit, q.Get("path"))
 	if err != nil {
 		return err

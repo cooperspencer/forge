@@ -31,3 +31,29 @@ func TestEnvBadValues(t *testing.T) {
 		t.Fatalf("want both bad values reported, got %v", err)
 	}
 }
+
+func TestSSHAddrIPv6(t *testing.T) {
+	cases := []struct {
+		addr     string
+		cloneURL string
+		sshCmd   string
+	}{
+		{"git.example.com:23231", "ssh://git.example.com:23231/a/b.git", "ssh -p 23231 git.example.com"},
+		{"git.example.com:22", "ssh://git.example.com/a/b.git", "ssh git.example.com"},
+		{"git.example.com", "ssh://git.example.com/a/b.git", "ssh git.example.com"},
+		{"[::1]:23231", "ssh://[::1]:23231/a/b.git", "ssh -p 23231 ::1"},
+		{"[2001:db8::1]:22", "ssh://[2001:db8::1]/a/b.git", "ssh 2001:db8::1"},
+		{"[2001:db8::1]", "ssh://[2001:db8::1]/a/b.git", "ssh 2001:db8::1"},
+		{"2001:db8::1", "ssh://[2001:db8::1]/a/b.git", "ssh 2001:db8::1"},
+	}
+	for _, tc := range cases {
+		c := Default()
+		c.SSH.PublicAddr = tc.addr
+		if got := c.SSHCloneURL("a/b"); got != tc.cloneURL {
+			t.Errorf("SSHCloneURL(%q) = %q, want %q", tc.addr, got, tc.cloneURL)
+		}
+		if got := c.SSHCommand(); got != tc.sshCmd {
+			t.Errorf("SSHCommand(%q) = %q, want %q", tc.addr, got, tc.sshCmd)
+		}
+	}
+}

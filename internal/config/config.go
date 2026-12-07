@@ -4,6 +4,7 @@ package config
 
 import (
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -200,13 +201,23 @@ func (c *Config) Path(parts ...string) string {
 	return filepath.Join(append([]string{c.DataDir}, parts...)...)
 }
 
+func splitHostPort(addr string) (host, port string) {
+	if h, p, err := net.SplitHostPort(addr); err == nil {
+		return h, p
+	}
+	return strings.TrimSuffix(strings.TrimPrefix(addr, "["), "]"), ""
+}
+
 // SSHCloneURL returns the clone URL for owner/name over SSH.
 func (c *Config) SSHCloneURL(full string) string {
-	host, port, ok := strings.Cut(c.SSH.PublicAddr, ":")
-	if !ok || port == "22" {
+	host, port := splitHostPort(c.SSH.PublicAddr)
+	if port == "" || port == "22" {
+		if strings.Contains(host, ":") {
+			return fmt.Sprintf("ssh://[%s]/%s.git", host, full)
+		}
 		return fmt.Sprintf("ssh://%s/%s.git", host, full)
 	}
-	return fmt.Sprintf("ssh://%s:%s/%s.git", host, port, full)
+	return fmt.Sprintf("ssh://%s/%s.git", net.JoinHostPort(host, port), full)
 }
 
 func (c *Config) HTTPCloneURL(full string) string {
@@ -215,8 +226,8 @@ func (c *Config) HTTPCloneURL(full string) string {
 
 // SSHCommand returns the ssh invocation for the TUI / CLI.
 func (c *Config) SSHCommand() string {
-	host, port, ok := strings.Cut(c.SSH.PublicAddr, ":")
-	if !ok || port == "22" {
+	host, port := splitHostPort(c.SSH.PublicAddr)
+	if port == "" || port == "22" {
 		return "ssh " + host
 	}
 	return fmt.Sprintf("ssh -p %s %s", port, host)

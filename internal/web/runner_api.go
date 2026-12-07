@@ -257,7 +257,7 @@ func (s *Server) uploadArtifact(w http.ResponseWriter, r *http.Request, rn *stor
 		return err
 	}
 	name := filepath.Base(r.URL.Query().Get("name"))
-	if name == "" || name == "." || name == "/" {
+	if name == "" || name == "." || name == ".." || name == "/" || strings.ContainsAny(name, "/\\") {
 		return fmt.Errorf("artifact name required")
 	}
 	dir := s.F.ArtifactDir(j.ID)
@@ -265,13 +265,18 @@ func (s *Server) uploadArtifact(w http.ResponseWriter, r *http.Request, rn *stor
 		return err
 	}
 	path := filepath.Join(dir, name)
-	f, err := os.Create(path)
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
 	if err != nil {
+		if os.IsExist(err) {
+			return fmt.Errorf("artifact %q already exists", name)
+		}
 		return err
 	}
 	max := int64(s.F.Cfg.CI.MaxArtifactMB) << 20
 	n, err := io.Copy(f, io.LimitReader(r.Body, max+1))
-	f.Close()
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
 	if err != nil {
 		os.Remove(path)
 		return err
@@ -282,6 +287,7 @@ func (s *Server) uploadArtifact(w http.ResponseWriter, r *http.Request, rn *stor
 	}
 	a := &store.Artifact{JobID: j.ID, Name: name, Size: n, Path: path}
 	if err := s.F.Store.AddArtifact(r.Context(), a); err != nil {
+		os.Remove(path)
 		return err
 	}
 	writeJSON(w, 201, map[string]int64{"id": a.ID})
