@@ -4,10 +4,13 @@ import (
 	"context"
 	"fmt"
 	"net"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -168,11 +171,16 @@ func TestMirrors(t *testing.T) {
 		t.Error("ssh push mirror didn't copy trunk")
 	}
 
-	// --- remotes that would reach the server itself are refused
+	// --- remotes that would reach the server or internal networks are refused
 	f.Cfg.Mirror.AllowLoopback = false
+	f.Cfg.Mirror.AllowPrivate = false
 	for _, bad := range []string{
 		"file:///etc", "/var/lib/forge/repos/x.git", "ext::sh -c touch% /tmp/pwned", "-upload-pack=evil",
-		"http://127.0.0.1/x.git", "https://localhost/x.git", "http://169.254.169.254/latest", "ftp://example.com/x.git", "https://example.com/",
+		"http://127.0.0.1/x.git", "https://localhost/x.git", "http://169.254.169.254/latest",
+		"http://10.0.0.1/x.git", "http://172.16.0.1/x.git", "http://192.168.1.1/x.git",
+		"http://100.64.0.1/x.git", "http://0.0.0.1/x.git",
+		"http://[::ffff:127.0.0.1]/x.git", "http://[::ffff:10.0.0.1]/x.git", "http://[fc00::1]/x.git",
+		"ftp://example.com/x.git", "https://example.com/",
 	} {
 		if _, err := f.ParseMirrorURL(ctx, bad); err == nil {
 			t.Errorf("accepted %q", bad)
@@ -190,6 +198,42 @@ func TestMirrors(t *testing.T) {
 	f.Store.SetCollaborator(ctx, app.ID, bob.ID, "write")
 	if _, err := f.AddPushMirror(ctx, bob, app, forge.MirrorOptions{URL: "https://example.com/x.git"}); err == nil {
 		t.Error("a writer added a push mirror")
+	}
+}
+
+func TestMirrorBlocksHTTPRedirects(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	f := e.f
+	f.Cfg.Mirror.AllowLoopback = true
+
+	var targetHits atomic.Int32
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetHits.Add(1)
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer target.Close()
+
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/secret.git/info/refs", http.StatusFound)
+	}))
+	defer redirector.Close()
+
+	r, err := f.CreatePullMirror(ctx, e.admin, "admin", "redir", "", false, forge.MirrorOptions{
+		URL: redirector.URL + "/repo.git", Interval: time.Hour,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m, err := f.Store.PullMirror(ctx, r.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.SyncMirror(ctx, m.ID); err == nil {
+		t.Fatal("SyncMirror followed HTTP redirect")
+	}
+	if hits := targetHits.Load(); hits != 0 {
+		t.Errorf("redirect target received %d request(s), want 0", hits)
 	}
 }
 

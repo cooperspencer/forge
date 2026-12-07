@@ -80,6 +80,9 @@ type Config struct {
 		// AllowLoopback lets mirrors use remotes on this machine (localhost).
 		// Off by default so a mirror can't reach services bound to loopback.
 		AllowLoopback bool `yaml:"allow_loopback"`
+		// AllowPrivate lets mirrors use remotes on private / internal networks
+		// (RFC 1918, ULA, CGNAT). Off by default to prevent SSRF to internal services.
+		AllowPrivate bool `yaml:"allow_private"`
 	} `yaml:"mirror"`
 
 	LFS struct {
@@ -162,6 +165,7 @@ func Load(path string) (*Config, error) {
 	envInt("FORGE_CI_MAX_ARTIFACT_MB", &c.CI.MaxArtifactMB)
 	envInt("FORGE_LFS_MAX_OBJECT_MB", &c.LFS.MaxObjectMB)
 	envBool("FORGE_MIRROR_ALLOW_LOOPBACK", &c.Mirror.AllowLoopback)
+	envBool("FORGE_MIRROR_ALLOW_PRIVATE", &c.Mirror.AllowPrivate)
 	if len(bad) > 0 {
 		return nil, fmt.Errorf("environment: %s", strings.Join(bad, "; "))
 	}
@@ -245,6 +249,7 @@ ci:
   max_artifact_mb: 256
 mirror:
   allow_loopback: false  # let mirrors use remotes on this machine (localhost)
+  allow_private: false   # let mirrors use remotes on private networks (RFC 1918, ULA, CGNAT)
 lfs:
   max_object_mb: 5120    # largest Git LFS object accepted (0 = no limit)
 `

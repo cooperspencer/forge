@@ -5,11 +5,16 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
+	"encoding/hex"
 	"encoding/pem"
 	"errors"
 	"fmt"
+	"io"
 	"net"
+	"net/http"
+	"net/netip"
 	"net/url"
 	"os"
 	"os/exec"
@@ -31,9 +36,10 @@ import (
 //
 // Remotes are https/http (with an optional username and password or token)
 // or ssh (with a deploy key forge generates). Local paths, file:// and
-// git's command transports are refused, and so are loopback and link-local
-// addresses unless mirror.allow_loopback is set, so a mirror can't be used
-// to read the server's own files or cloud metadata.
+// git's command transports are refused, and so are loopback, private and
+// link-local addresses unless explicitly allowed in config, so a mirror
+// can't be used to read the server's own files, internal services or cloud
+// metadata.
 
 const (
 	MirrorPull = "pull"
@@ -59,6 +65,9 @@ var scpLike = regexp.MustCompile(`^([A-Za-z0-9._-]+@)?([A-Za-z0-9.-]+):([^/].*)$
 // MirrorRemote is a checked remote URL.
 type MirrorRemote struct {
 	URL      string // without password
+	Scheme   string // https, http, ssh or git
+	Host     string // hostname or IP literal (without brackets)
+	Port     string // explicit port, if any
 	SSH      bool
 	Username string // from the URL, if it had one
 	Password string // from the URL, if it had one
@@ -69,12 +78,12 @@ func (f *Forge) ParseMirrorURL(ctx context.Context, raw string) (MirrorRemote, e
 	raw = strings.TrimSpace(raw)
 	var rem MirrorRemote
 	var host string
-	if strings.HasPrefix(raw, "-") || strings.ContainsAny(raw, " \t\n\r") {
+	if raw == "" || strings.HasPrefix(raw, "-") || strings.ContainsAny(raw, " \t\n\r\x00") {
 		return rem, fmt.Errorf("invalid remote URL")
 	}
 	if m := scpLike.FindStringSubmatch(raw); m != nil && !strings.Contains(raw, "://") {
 		// git@github.com:owner/repo.git
-		rem.URL, rem.SSH, host = raw, true, m[2]
+		rem.URL, rem.Scheme, rem.SSH, host = raw, "ssh", true, m[2]
 	} else {
 		u, err := url.Parse(raw)
 		if err != nil || u.Host == "" {
@@ -97,33 +106,110 @@ func (f *Forge) ParseMirrorURL(ctx context.Context, raw string) (MirrorRemote, e
 		if strings.Trim(u.Path, "/") == "" {
 			return rem, fmt.Errorf("the remote URL needs a repository path")
 		}
-		rem.URL, host = u.String(), u.Hostname()
+		rem.URL, rem.Scheme, host, rem.Port = u.String(), u.Scheme, u.Hostname(), u.Port()
 	}
-	if host == "" || strings.HasPrefix(host, "-") {
+	if host == "" || strings.HasPrefix(host, "-") || strings.ContainsAny(host, " \t\n\r'\"=\\") {
 		return rem, fmt.Errorf("invalid host in remote URL")
 	}
-	if err := f.checkMirrorHost(ctx, host); err != nil {
+	rem.Host = host
+	if _, err := f.resolveMirrorIPs(ctx, host); err != nil {
 		return rem, err
 	}
 	return rem, nil
 }
 
-func (f *Forge) checkMirrorHost(ctx context.Context, host string) error {
+var (
+	cgnatPrefix    = netip.MustParsePrefix("100.64.0.0/10")
+	thisNetPrefix  = netip.MustParsePrefix("0.0.0.0/8")
+	reservedV4     = netip.MustParsePrefix("240.0.0.0/4")
+	nat64WellKnown = netip.MustParsePrefix("64:ff9b::/96")
+	nat64Local     = netip.MustParsePrefix("64:ff9b:1::/48")
+	discardV6      = netip.MustParsePrefix("100::/64")
+)
+
+func (f *Forge) checkMirrorIP(host string, raw net.IP) (netip.Addr, error) {
+	addr, ok := netip.AddrFromSlice(raw)
+	if !ok {
+		return netip.Addr{}, fmt.Errorf("%s resolved to an invalid address", host)
+	}
+	addr = addr.Unmap()
+	if addr.IsUnspecified() ||
+		addr.IsLinkLocalUnicast() ||
+		addr.IsLinkLocalMulticast() ||
+		addr.IsInterfaceLocalMulticast() ||
+		addr.IsMulticast() ||
+		thisNetPrefix.Contains(addr) ||
+		reservedV4.Contains(addr) ||
+		nat64WellKnown.Contains(addr) ||
+		nat64Local.Contains(addr) ||
+		discardV6.Contains(addr) {
+		return netip.Addr{}, fmt.Errorf("%s resolves to %s, which mirrors may not use", host, addr)
+	}
+	if addr.IsLoopback() {
+		if !f.Cfg.Mirror.AllowLoopback {
+			return netip.Addr{}, fmt.Errorf("%s is this machine (%s); set mirror.allow_loopback to mirror from it", host, addr)
+		}
+		return addr, nil
+	}
+	if addr.IsPrivate() || cgnatPrefix.Contains(addr) {
+		if !f.Cfg.Mirror.AllowPrivate {
+			return netip.Addr{}, fmt.Errorf("%s resolves to a private address (%s); set mirror.allow_private to mirror from it", host, addr)
+		}
+		return addr, nil
+	}
+	return addr, nil
+}
+
+func (f *Forge) resolveMirrorIPs(ctx context.Context, host string) ([]netip.Addr, error) {
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	ips, err := net.DefaultResolver.LookupIPAddr(ctx, host)
+	lookup := f.mirrors.lookup
+	if lookup == nil {
+		lookup = net.DefaultResolver.LookupIPAddr
+	}
+	ips, err := lookup(ctx, host)
 	if err != nil {
-		return fmt.Errorf("can't resolve %s: %v", host, err)
+		return nil, fmt.Errorf("can't resolve %s: %v", host, err)
 	}
+	if len(ips) == 0 {
+		return nil, fmt.Errorf("can't resolve %s: no addresses", host)
+	}
+	addrs := make([]netip.Addr, 0, len(ips))
 	for _, ip := range ips {
-		if ip.IP.IsUnspecified() || ip.IP.IsLinkLocalUnicast() || ip.IP.IsLinkLocalMulticast() || ip.IP.IsMulticast() {
-			return fmt.Errorf("%s resolves to %s, which mirrors may not use", host, ip.IP)
+		addr, err := f.checkMirrorIP(host, ip.IP)
+		if err != nil {
+			return nil, err
 		}
-		if ip.IP.IsLoopback() && !f.Cfg.Mirror.AllowLoopback {
-			return fmt.Errorf("%s is this machine (%s); set mirror.allow_loopback to mirror from it", host, ip.IP)
-		}
+		addrs = append(addrs, addr)
 	}
-	return nil
+	return addrs, nil
+}
+
+func (f *Forge) dialMirror(ctx context.Context, allowedHost, allowedPort, network, target string) (net.Conn, error) {
+	host, port, err := net.SplitHostPort(target)
+	if err != nil {
+		return nil, fmt.Errorf("invalid mirror address %q", target)
+	}
+	if allowedHost != "" && !strings.EqualFold(host, allowedHost) {
+		return nil, fmt.Errorf("mirror blocked connection to unexpected host %q", host)
+	}
+	if allowedPort != "" && port != allowedPort {
+		return nil, fmt.Errorf("mirror blocked connection to unexpected port %q", port)
+	}
+	addrs, err := f.resolveMirrorIPs(ctx, host)
+	if err != nil {
+		return nil, err
+	}
+	d := &net.Dialer{Timeout: 20 * time.Second, KeepAlive: 30 * time.Second}
+	var lastErr error
+	for _, ip := range addrs {
+		conn, err := d.DialContext(ctx, network, net.JoinHostPort(ip.String(), port))
+		if err == nil {
+			return conn, nil
+		}
+		lastErr = err
+	}
+	return nil, lastErr
 }
 
 // MirrorOptions are the settings of a new or changed mirror.
@@ -405,6 +491,7 @@ type mirrorRunner struct {
 	wake    chan struct{}
 	mu      sync.Mutex
 	running map[int64]bool
+	lookup  func(ctx context.Context, host string) ([]net.IPAddr, error) // nil = net.DefaultResolver.LookupIPAddr
 }
 
 func (f *Forge) mirrorState() *mirrorRunner {
@@ -495,76 +582,334 @@ func (f *Forge) SyncMirror(ctx context.Context, id int64) error {
 	return err
 }
 
-// gitEnv returns the command environment for talking to m's remote, and a
-// cleanup function (it may write a temporary key file).
-func (f *Forge) mirrorGitEnv(m *store.Mirror) ([]string, func(), error) {
-	env := append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_ALLOW_PROTOCOL=https:http:ssh:git", "LC_ALL=C", "GIT_ASKPASS=true", "SSH_ASKPASS=true")
-	cleanup := func() {}
-	cfg := []string{"credential.helper="} // never use the server's own credentials
-	if m.Secret != "" {
-		pass, err := f.box.Open(m.Secret, secretAD(m, "secret"))
-		if err != nil {
-			return nil, cleanup, fmt.Errorf("can't decrypt the mirror's password: %v", err)
-		}
-		user := m.Username
-		if user == "" {
-			user = "git"
-		}
-		// in the environment, not the command line (which other users can see)
-		cfg = append(cfg, "http.extraHeader=Authorization: Basic "+base64.StdEncoding.EncodeToString([]byte(user+":"+pass)))
+type gitConfigEntry struct {
+	key, val string
+}
+
+// cleanMirrorEnv builds a minimal environment for mirror git subprocesses so
+// server secrets (FORGE_SECRET_KEY) and host proxy/git variables can't leak
+// into or bypass mirror isolation.
+func cleanMirrorEnv() []string {
+	keep := map[string]bool{
+		"PATH":          true,
+		"HOME":          true,
+		"USER":          true,
+		"TMPDIR":        true,
+		"TEMP":          true,
+		"TMP":           true,
+		"SSL_CERT_FILE": true,
+		"SSL_CERT_DIR":  true,
+		"SYSTEMROOT":    true,
+		"LANG":          true,
+		"TZ":            true,
 	}
-	if m.SSHKey != "" {
-		key, err := f.box.Open(m.SSHKey, secretAD(m, "ssh"))
-		if err != nil {
-			return nil, cleanup, fmt.Errorf("can't decrypt the mirror's deploy key: %v", err)
+	var env []string
+	for _, kv := range os.Environ() {
+		k, _, ok := strings.Cut(kv, "=")
+		if ok && keep[k] {
+			env = append(env, kv)
 		}
-		dir, err := os.MkdirTemp("", "forge-mirror-")
-		if err != nil {
-			return nil, cleanup, err
+	}
+	return env
+}
+
+// startMirrorProxy launches an ephemeral localhost HTTP/CONNECT proxy that
+// re-validates DNS and enforces host/port/IP SSRF rules at dial time, closing
+// the DNS rebinding (TOCTOU) window between Go and git/libcurl.
+func (f *Forge) startMirrorProxy(allowedHost, allowedPort string) (string, func(), error) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		return "", func() {}, err
+	}
+	var tokBytes [16]byte
+	if _, err := rand.Read(tokBytes[:]); err != nil {
+		ln.Close()
+		return "", func() {}, err
+	}
+	tok := hex.EncodeToString(tokBytes[:])
+	wantAuth := "Basic " + base64.StdEncoding.EncodeToString([]byte("forge:"+tok))
+
+	tr := &http.Transport{
+		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
+			return f.dialMirror(ctx, allowedHost, allowedPort, network, addr)
+		},
+		DisableCompression: true,
+	}
+	srv := &http.Server{
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			got := r.Header.Get("Proxy-Authorization")
+			if subtle.ConstantTimeCompare([]byte(got), []byte(wantAuth)) != 1 {
+				w.Header().Set("Proxy-Authenticate", `Basic realm="forge-mirror"`)
+				http.Error(w, "proxy authentication required", http.StatusProxyAuthRequired)
+				return
+			}
+			if r.Method == http.MethodConnect {
+				f.proxyConnect(w, r, allowedHost, allowedPort)
+				return
+			}
+			f.proxyHTTP(w, r, tr)
+		}),
+	}
+	go srv.Serve(ln)
+	cleanup := func() {
+		srv.Close()
+		tr.CloseIdleConnections()
+	}
+	proxyURL := fmt.Sprintf("http://forge:%s@%s", tok, ln.Addr().String())
+	return proxyURL, cleanup, nil
+}
+
+func (f *Forge) proxyConnect(w http.ResponseWriter, r *http.Request, allowedHost, allowedPort string) {
+	upstream, err := f.dialMirror(r.Context(), allowedHost, allowedPort, "tcp", r.Host)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusForbidden)
+		return
+	}
+	hj, ok := w.(http.Hijacker)
+	if !ok {
+		upstream.Close()
+		http.Error(w, "hijacking not supported", http.StatusInternalServerError)
+		return
+	}
+	clientConn, buf, err := hj.Hijack()
+	if err != nil {
+		upstream.Close()
+		return
+	}
+	if _, err := io.WriteString(clientConn, "HTTP/1.1 200 Connection Established\r\n\r\n"); err != nil {
+		upstream.Close()
+		clientConn.Close()
+		return
+	}
+	var clientReader io.Reader = clientConn
+	if buf.Reader.Buffered() > 0 {
+		clientReader = io.MultiReader(io.LimitReader(buf.Reader, int64(buf.Reader.Buffered())), clientConn)
+	}
+	done := make(chan struct{}, 2)
+	go func() {
+		io.Copy(upstream, clientReader)
+		if tc, ok := upstream.(*net.TCPConn); ok {
+			tc.CloseWrite()
 		}
-		cleanup = func() { os.RemoveAll(dir) }
-		keyFile := filepath.Join(dir, "key")
-		if err := os.WriteFile(keyFile, []byte(key), 0o600); err != nil {
-			return nil, cleanup, err
+		done <- struct{}{}
+	}()
+	go func() {
+		io.Copy(clientConn, upstream)
+		if tc, ok := clientConn.(*net.TCPConn); ok {
+			tc.CloseWrite()
+		}
+		done <- struct{}{}
+	}()
+	<-done
+	<-done
+	upstream.Close()
+	clientConn.Close()
+}
+
+var hopByHopHeaders = map[string]bool{
+	"Connection":          true,
+	"Keep-Alive":          true,
+	"Proxy-Authenticate":  true,
+	"Proxy-Authorization": true,
+	"Proxy-Connection":    true,
+	"Te":                  true,
+	"Trailer":             true,
+	"Transfer-Encoding":   true,
+	"Upgrade":             true,
+}
+
+func stripHopHeaders(h http.Header) {
+	for _, c := range h.Values("Connection") {
+		for _, field := range strings.Split(c, ",") {
+			if field = strings.TrimSpace(field); field != "" {
+				h.Del(field)
+			}
+		}
+	}
+	for k := range hopByHopHeaders {
+		h.Del(k)
+	}
+}
+
+func (f *Forge) proxyHTTP(w http.ResponseWriter, r *http.Request, tr *http.Transport) {
+	if r.URL.Scheme != "http" || r.URL.Host == "" {
+		http.Error(w, "unsupported proxy request", http.StatusBadRequest)
+		return
+	}
+	outReq := r.Clone(r.Context())
+	outReq.RequestURI = ""
+	stripHopHeaders(outReq.Header)
+	resp, err := tr.RoundTrip(outReq)
+	if err != nil {
+		http.Error(w, err.Error(), http.StatusForbidden)
+		return
+	}
+	defer resp.Body.Close()
+	switch resp.StatusCode {
+	case http.StatusMovedPermanently, http.StatusFound, http.StatusSeeOther, http.StatusTemporaryRedirect, http.StatusPermanentRedirect:
+		http.Error(w, "mirror redirects are disabled", http.StatusForbidden)
+		return
+	}
+	dst := w.Header()
+	for k, vs := range resp.Header {
+		if hopByHopHeaders[http.CanonicalHeaderKey(k)] {
+			continue
+		}
+		for _, v := range vs {
+			dst.Add(k, v)
+		}
+	}
+	w.WriteHeader(resp.StatusCode)
+	io.Copy(w, resp.Body)
+}
+
+// mirrorGitEnv returns the command environment and effective remote URL for
+// talking to m's remote, plus a cleanup function (which closes any temporary
+// proxy listener and removes temporary key files).
+func (f *Forge) mirrorGitEnv(ctx context.Context, m *store.Mirror, rem MirrorRemote) ([]string, string, func(), error) {
+	var cleanups []func()
+	cleanup := func() {
+		for i := len(cleanups) - 1; i >= 0; i-- {
+			cleanups[i]()
+		}
+	}
+	env := append(cleanMirrorEnv(),
+		"GIT_TERMINAL_PROMPT=0",
+		"GIT_ALLOW_PROTOCOL="+rem.Scheme,
+		"LC_ALL=C",
+		"GIT_ASKPASS=true",
+		"SSH_ASKPASS=true",
+	)
+	cfg := []gitConfigEntry{
+		{key: "credential.helper", val: ""},       // never use the server's own credentials
+		{key: "core.hooksPath", val: os.DevNull},  // never run repository hooks
+		{key: "protocol.file.allow", val: "never"},
+		{key: "http.followRedirects", val: "false"},
+	}
+	remoteURL := rem.URL
+
+	switch rem.Scheme {
+	case "http", "https":
+		port := rem.Port
+		if port == "" {
+			if rem.Scheme == "https" {
+				port = "443"
+			} else {
+				port = "80"
+			}
+		}
+		proxyURL, closeProxy, err := f.startMirrorProxy(rem.Host, port)
+		if err != nil {
+			return nil, "", cleanup, err
+		}
+		cleanups = append(cleanups, closeProxy)
+		cfg = append(cfg, gitConfigEntry{key: "http.proxy", val: proxyURL})
+		if m.Secret != "" {
+			pass, err := f.box.Open(m.Secret, secretAD(m, "secret"))
+			if err != nil {
+				cleanup()
+				return nil, "", func() {}, fmt.Errorf("can't decrypt the mirror's password: %v", err)
+			}
+			user := m.Username
+			if user == "" {
+				user = "git"
+			}
+			// Scoped strictly to rem.URL and passed in env (not argv).
+			cfg = append(cfg, gitConfigEntry{
+				key: "http." + rem.URL + ".extraHeader",
+				val: "Authorization: Basic " + base64.StdEncoding.EncodeToString([]byte(user+":"+pass)),
+			})
+		}
+	case "ssh":
+		addrs, err := f.resolveMirrorIPs(ctx, rem.Host)
+		if err != nil {
+			return nil, "", cleanup, err
 		}
 		known := f.Cfg.Path("mirrors_known_hosts")
-		env = append(env, fmt.Sprintf("GIT_SSH_COMMAND=ssh -i %s -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=20 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile=%s",
-			shellQuote(keyFile), shellQuote(known)))
+		sshArgs := []string{
+			"ssh",
+			"-F", "/dev/null",
+		}
+		if m.SSHKey != "" {
+			key, err := f.box.Open(m.SSHKey, secretAD(m, "ssh"))
+			if err != nil {
+				return nil, "", cleanup, fmt.Errorf("can't decrypt the mirror's deploy key: %v", err)
+			}
+			dir, err := os.MkdirTemp("", "forge-mirror-")
+			if err != nil {
+				return nil, "", cleanup, err
+			}
+			cleanups = append(cleanups, func() { os.RemoveAll(dir) })
+			keyFile := filepath.Join(dir, "key")
+			if err := os.WriteFile(keyFile, []byte(key), 0o600); err != nil {
+				cleanup()
+				return nil, "", func() {}, err
+			}
+			sshArgs = append(sshArgs, "-i", shellQuote(keyFile))
+		}
+		sshArgs = append(sshArgs,
+			"-o", "IdentitiesOnly=yes",
+			"-o", "BatchMode=yes",
+			"-o", "ConnectTimeout=20",
+			"-o", "StrictHostKeyChecking=accept-new",
+			"-o", "UserKnownHostsFile="+shellQuote(known),
+			"-o", "ProxyCommand=none",
+			"-o", "ClearAllForwardings=yes",
+			"-o", "ForwardAgent=no",
+			"-o", "ForwardX11=no",
+			"-o", "HostName="+shellQuote(addrs[0].String()),
+			"-o", "HostKeyAlias="+shellQuote(rem.Host),
+		)
+		env = append(env, "GIT_SSH_COMMAND="+strings.Join(sshArgs, " "))
+	case "git":
+		addrs, err := f.resolveMirrorIPs(ctx, rem.Host)
+		if err != nil {
+			return nil, "", cleanup, err
+		}
+		u, err := url.Parse(rem.URL)
+		if err != nil {
+			return nil, "", cleanup, err
+		}
+		if rem.Port != "" {
+			u.Host = net.JoinHostPort(addrs[0].String(), rem.Port)
+		} else if addrs[0].Is6() {
+			u.Host = "[" + addrs[0].String() + "]"
+		} else {
+			u.Host = addrs[0].String()
+		}
+		remoteURL = u.String()
 	}
+
 	env = append(env, fmt.Sprintf("GIT_CONFIG_COUNT=%d", len(cfg)))
 	for i, kv := range cfg {
-		k, v, _ := strings.Cut(kv, "=")
-		env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i, k), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, v))
+		env = append(env, fmt.Sprintf("GIT_CONFIG_KEY_%d=%s", i, kv.key), fmt.Sprintf("GIT_CONFIG_VALUE_%d=%s", i, kv.val))
 	}
-	return env, cleanup, nil
+	return env, remoteURL, cleanup, nil
 }
 
 func shellQuote(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
 
-func (f *Forge) runMirrorGit(ctx context.Context, m *store.Mirror, r *store.Repo, args ...string) (string, error) {
+func (f *Forge) runMirrorCmd(ctx context.Context, m *store.Mirror, r *store.Repo, beforeURL, afterURL []string) (string, error) {
 	// re-check the host each time: DNS may have changed since the mirror was set up
 	rem, err := f.ParseMirrorURL(ctx, m.URL)
 	if err != nil {
 		return "", err
 	}
-	env, cleanup, err := f.mirrorGitEnv(m)
+	env, remoteURL, cleanup, err := f.mirrorGitEnv(ctx, m, rem)
 	defer cleanup()
 	if err != nil {
 		return "", err
 	}
-	c := exec.CommandContext(ctx, "git", append([]string{"--git-dir", f.RepoPath(r)}, append(args[:len(args):len(args)], rem.URL)...)...)
-	c.Env = env
-	var out bytes.Buffer
-	c.Stdout, c.Stderr = &out, &out
-	err = c.Run()
-	text := strings.TrimSpace(out.String())
-	if err != nil {
-		if ctx.Err() != nil {
-			return text, fmt.Errorf("timed out after %s", mirrorTimeout)
-		}
-		return text, fmt.Errorf("%s", lastLines(text, 3))
-	}
-	return text, nil
+	args := make([]string, 0, 2+len(beforeURL)+2+len(afterURL))
+	args = append(args, "--git-dir", f.RepoPath(r))
+	args = append(args, beforeURL...)
+	args = append(args, "--end-of-options", remoteURL)
+	args = append(args, afterURL...)
+	return runGit(ctx, env, args)
+}
+
+func (f *Forge) runMirrorGit(ctx context.Context, m *store.Mirror, r *store.Repo, args ...string) (string, error) {
+	return f.runMirrorCmd(ctx, m, r, args, nil)
 }
 
 func lastLines(s string, n int) string {
@@ -611,34 +956,14 @@ func (f *Forge) pullMirror(ctx context.Context, r *store.Repo, m *store.Mirror) 
 
 // runMirrorGitFetch is `git fetch --prune <url> <refspecs>`.
 func (f *Forge) runMirrorGitFetch(ctx context.Context, m *store.Mirror, r *store.Repo) (string, error) {
-	rem, err := f.ParseMirrorURL(ctx, m.URL)
-	if err != nil {
-		return "", err
-	}
-	env, cleanup, err := f.mirrorGitEnv(m)
-	defer cleanup()
-	if err != nil {
-		return "", err
-	}
-	args := append([]string{"--git-dir", f.RepoPath(r), "fetch", "--prune", "--quiet", "--no-write-fetch-head", "--end-of-options", rem.URL}, refspecs...)
-	return runGit(ctx, env, args)
+	return f.runMirrorCmd(ctx, m, r, []string{"fetch", "--prune", "--quiet", "--no-write-fetch-head"}, refspecs)
 }
 
 func (f *Forge) pushMirror(ctx context.Context, r *store.Repo, m *store.Mirror) error {
 	if f.Git(r).IsEmpty(ctx) {
 		return nil
 	}
-	rem, err := f.ParseMirrorURL(ctx, m.URL)
-	if err != nil {
-		return err
-	}
-	env, cleanup, err := f.mirrorGitEnv(m)
-	defer cleanup()
-	if err != nil {
-		return err
-	}
-	args := append([]string{"--git-dir", f.RepoPath(r), "push", "--prune", "--force", "--quiet", "--no-verify", "--end-of-options", rem.URL}, refspecs...)
-	_, err = runGit(ctx, env, args)
+	_, err := f.runMirrorCmd(ctx, m, r, []string{"push", "--prune", "--force", "--quiet", "--no-verify"}, refspecs)
 	return err
 }
 
