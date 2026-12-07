@@ -431,6 +431,14 @@ func (s *Store) Contributions(ctx context.Context, viewer *User, actorID int64, 
 	if err != nil || len(repos) == 0 {
 		return nil, err
 	}
+	return s.ContributionsIn(ctx, repos, actorID, since)
+}
+
+// ContributionsIn counts actorID's contributions restricted to repos.
+func (s *Store) ContributionsIn(ctx context.Context, repos []*Repo, actorID int64, since time.Time) ([]Contribution, error) {
+	if len(repos) == 0 {
+		return nil, nil
+	}
 	ids := make([]string, len(repos))
 	for i, r := range repos {
 		ids[i] = fmt.Sprint(r.ID)

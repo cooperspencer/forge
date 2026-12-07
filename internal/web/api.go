@@ -338,7 +338,7 @@ func (s *Server) getHeatmap(w http.ResponseWriter, r *http.Request, u *store.Use
 		return err
 	}
 	now := time.Now()
-	cs, err := s.F.Store.Contributions(r.Context(), u, x.ID, heatmap.Since(now, time.UTC, heatmap.MaxWeeks))
+	cs, err := s.F.Contributions(r.Context(), u, x.ID, heatmap.Since(now, time.UTC, heatmap.MaxWeeks))
 	if err != nil {
 		return err
 	}
@@ -358,7 +358,7 @@ func (s *Server) listRepos(w http.ResponseWriter, r *http.Request, u *store.User
 	if u == nil && !s.F.Cfg.AnonymousRead {
 		return errUnauthorized
 	}
-	rs, err := s.F.Store.VisibleRepos(r.Context(), u)
+	rs, err := s.F.VisibleRepos(r.Context(), u)
 	if err != nil {
 		return err
 	}

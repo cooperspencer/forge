@@ -264,6 +264,50 @@ func (f *Forge) CanManageOrg(ctx context.Context, actor, org *store.User) bool {
 
 // ------------------------------------------------------------------ repos
 
+// AccessLevel resolves actor's effective permission on r, enforcing
+// AnonymousRead whenever access falls back to anonymous (nil actor, or a
+// token whose repository list does not cover r).
+func (f *Forge) AccessLevel(ctx context.Context, actor *store.User, r *store.Repo) store.Access {
+	if actor == nil || !actor.Grant.Covers(r.Owner, r.Name) {
+		if !f.Cfg.AnonymousRead {
+			return store.AccessNone
+		}
+		return f.Store.AccessLevel(ctx, nil, r)
+	}
+	return f.Store.AccessLevel(ctx, actor, r)
+}
+
+// VisibleRepos lists repositories actor can read, respecting AnonymousRead
+// for anonymous callers and for repositories outside a token's repository list.
+func (f *Forge) VisibleRepos(ctx context.Context, actor *store.User) ([]*store.Repo, error) {
+	if actor == nil && !f.Cfg.AnonymousRead {
+		return nil, nil
+	}
+	rs, err := f.Store.VisibleRepos(ctx, actor)
+	if err != nil {
+		return nil, err
+	}
+	if actor == nil || actor.Grant == nil || f.Cfg.AnonymousRead {
+		return rs, nil
+	}
+	var out []*store.Repo
+	for _, r := range rs {
+		if actor.Grant.Covers(r.Owner, r.Name) {
+			out = append(out, r)
+		}
+	}
+	return out, nil
+}
+
+// Contributions returns actorID's contributions in repositories visible to viewer.
+func (f *Forge) Contributions(ctx context.Context, viewer *store.User, actorID int64, since time.Time) ([]store.Contribution, error) {
+	repos, err := f.VisibleRepos(ctx, viewer)
+	if err != nil || len(repos) == 0 {
+		return nil, err
+	}
+	return f.Store.ContributionsIn(ctx, repos, actorID, since)
+}
+
 // ResolveRepo finds owner/name and checks that actor has at least `need`.
 // Private repos the actor can't see report ErrNotFound to avoid leaking existence.
 func (f *Forge) ResolveRepo(ctx context.Context, actor *store.User, full string, need store.Access) (*store.Repo, store.Access, error) {
@@ -276,10 +320,7 @@ func (f *Forge) ResolveRepo(ctx context.Context, actor *store.User, full string,
 	if err != nil {
 		return nil, 0, err
 	}
-	acc := f.Store.AccessLevel(ctx, actor, r)
-	if actor == nil && !f.Cfg.AnonymousRead {
-		acc = store.AccessNone
-	}
+	acc := f.AccessLevel(ctx, actor, r)
 	if acc == store.AccessNone {
 		return nil, 0, ErrNotFound
 	}
@@ -334,7 +375,7 @@ func (f *Forge) CreateRepoWith(ctx context.Context, actor *store.User, ownerName
 }
 
 func (f *Forge) Fork(ctx context.Context, actor *store.User, src *store.Repo, ownerName string) (*store.Repo, error) {
-	if actor == nil {
+	if actor == nil || f.AccessLevel(ctx, actor, src) < store.AccessRead {
 		return nil, ErrForbidden
 	}
 	if ownerName == "" {
@@ -556,7 +597,7 @@ func (f *Forge) syncPR(ctx context.Context, base *store.Repo, pr *store.Issue, h
 // ------------------------------------------------------------------ issues & PRs
 
 func (f *Forge) CreateIssue(ctx context.Context, actor *store.User, r *store.Repo, title, body string) (*store.Issue, error) {
-	if actor == nil || f.Store.AccessLevel(ctx, actor, r) < store.AccessRead {
+	if actor == nil || !actor.Grant.Covers(r.Owner, r.Name) || f.AccessLevel(ctx, actor, r) < store.AccessRead {
 		return nil, ErrForbidden
 	}
 	i, err := f.Store.CreateIssue(ctx, r.ID, actor.ID, title, body)
@@ -570,7 +611,7 @@ func (f *Forge) CreateIssue(ctx context.Context, actor *store.User, r *store.Rep
 
 // OpenPR creates a pull request from headRepo:headBranch into base:baseBranch.
 func (f *Forge) OpenPR(ctx context.Context, actor *store.User, base *store.Repo, baseBranch string, head *store.Repo, headBranch, title, body string) (*store.Issue, error) {
-	if actor == nil || f.Store.AccessLevel(ctx, actor, base) < store.AccessRead || f.Store.AccessLevel(ctx, actor, head) < store.AccessRead {
+	if actor == nil || !actor.Grant.Covers(base.Owner, base.Name) || f.AccessLevel(ctx, actor, base) < store.AccessRead || f.AccessLevel(ctx, actor, head) < store.AccessRead {
 		return nil, ErrForbidden
 	}
 	if head.ID != base.ID && head.ForkOf != base.ID {
@@ -606,7 +647,7 @@ func (f *Forge) OpenPR(ctx context.Context, actor *store.User, base *store.Repo,
 }
 
 func (f *Forge) Comment(ctx context.Context, actor *store.User, r *store.Repo, i *store.Issue, c *store.Comment) error {
-	if actor == nil || f.Store.AccessLevel(ctx, actor, r) < store.AccessRead {
+	if actor == nil || !actor.Grant.Covers(r.Owner, r.Name) || f.AccessLevel(ctx, actor, r) < store.AccessRead {
 		return ErrForbidden
 	}
 	if c.Review == "approve" || c.Review == "changes" {
@@ -649,10 +690,10 @@ func (f *Forge) Comment(ctx context.Context, actor *store.User, r *store.Repo, i
 
 // SetIssueState closes/reopens. Authors may close their own issues; others need write.
 func (f *Forge) SetIssueState(ctx context.Context, actor *store.User, r *store.Repo, i *store.Issue, state string) error {
-	if actor == nil {
+	if actor == nil || !actor.Grant.Covers(r.Owner, r.Name) {
 		return ErrForbidden
 	}
-	if actor.ID != i.AuthorID && f.Store.AccessLevel(ctx, actor, r) < store.AccessWrite {
+	if actor.ID != i.AuthorID && f.AccessLevel(ctx, actor, r) < store.AccessWrite {
 		return ErrForbidden
 	}
 	if i.State == "merged" {
@@ -672,7 +713,7 @@ func (f *Forge) SetIssueState(ctx context.Context, actor *store.User, r *store.R
 }
 
 func (f *Forge) EditIssue(ctx context.Context, actor *store.User, r *store.Repo, i *store.Issue) error {
-	if actor == nil || (actor.ID != i.AuthorID && f.Store.AccessLevel(ctx, actor, r) < store.AccessWrite) {
+	if actor == nil || !actor.Grant.Covers(r.Owner, r.Name) || (actor.ID != i.AuthorID && f.AccessLevel(ctx, actor, r) < store.AccessWrite) {
 		return ErrForbidden
 	}
 	return f.Store.UpdateIssue(ctx, i)

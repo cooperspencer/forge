@@ -69,7 +69,7 @@ func (b *Board) Lane(id int64, name string) (int, error) {
 
 // Board loads the repository's board.
 func (f *Forge) Board(ctx context.Context, actor *store.User, r *store.Repo) (*Board, error) {
-	if f.Store.AccessLevel(ctx, actor, r) < store.AccessRead {
+	if f.AccessLevel(ctx, actor, r) < store.AccessRead {
 		return nil, ErrNotFound
 	}
 	cols, err := f.Store.BoardColumns(ctx, r.ID)
@@ -127,7 +127,7 @@ func layoutBoard(cols []store.BoardColumn, open, closed []*store.Issue) *Board {
 
 // canTriage: issue authors may move their own issues, others need write.
 func (f *Forge) canTriage(ctx context.Context, actor *store.User, r *store.Repo, i *store.Issue) bool {
-	return actor != nil && (actor.ID == i.AuthorID || f.Store.AccessLevel(ctx, actor, r) >= store.AccessWrite)
+	return actor != nil && actor.Grant.Covers(r.Owner, r.Name) && (actor.ID == i.AuthorID || f.AccessLevel(ctx, actor, r) >= store.AccessWrite)
 }
 
 // MoveCard moves issue i to column colID at index (clamped; 0 = top).

@@ -1,10 +1,16 @@
 package forge
 
 import (
+	"context"
+	"errors"
+	"os/exec"
 	"testing"
 	"time"
 
+	"github.com/cooperspencer/forge/internal/config"
+	"github.com/cooperspencer/forge/internal/gitx"
 	"github.com/cooperspencer/forge/internal/store"
+	"github.com/rs/zerolog"
 )
 
 func TestGrantFrom(t *testing.T) {
@@ -80,5 +86,110 @@ func TestParseExpiry(t *testing.T) {
 		if _, err := ParseExpiry(bad, now); err == nil {
 			t.Errorf("ParseExpiry(%q) accepted", bad)
 		}
+	}
+}
+
+func TestRepoScopedTokenIsolation(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git not installed")
+	}
+	ctx := context.Background()
+	cfg := config.Default()
+	cfg.DataDir = t.TempDir()
+	cfg.AnonymousRead = true
+	f, err := New(cfg, zerolog.Nop())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+
+	alice, _ := f.Store.CreateUser(ctx, "alice", false, false)
+	bob, _ := f.Store.CreateUser(ctx, "bob", false, false)
+	aliceRepo, err := f.CreateRepo(ctx, alice, "alice", "app", "", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	bobPublic, err := f.CreateRepo(ctx, bob, "bob", "open", "", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sig := gitx.Signature{Name: "bob", Email: "bob@forge"}
+	baseSHA, err := f.Git(bobPublic).WriteFiles(ctx, "main", map[string][]byte{"a.txt": []byte("hi\n")}, "init", sig, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Git(bobPublic).UpdateRef(ctx, "refs/heads/feat", baseSHA, gitx.ZeroSHA); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.Git(bobPublic).WriteFiles(ctx, "feat", map[string][]byte{"a.txt": []byte("v2\n")}, "feat", sig, baseSHA); err != nil {
+		t.Fatal(err)
+	}
+
+	// Alice creates an issue on bob/open using her SSH identity (no token grant).
+	aliceIssue, err := f.CreateIssue(ctx, alice, bobPublic, "authored by alice", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	board, err := f.Board(ctx, alice, bobPublic)
+	if err != nil || len(board.Lanes) < 2 {
+		t.Fatalf("board: %v", err)
+	}
+
+	// Token scoped ONLY to alice/app with issues:write + code:read.
+	g, err := GrantFrom("issues:write code:read", "alice/app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tok, err := f.CreateToken(ctx, alice, TokenSpec{Name: "scoped", Grant: g})
+	if err != nil {
+		t.Fatal(err)
+	}
+	scopedAlice, err := f.Store.UserByToken(ctx, tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Even with AnonymousRead=true, a repo-scoped token must NOT mutate repos outside its allowlist.
+	if _, err := f.CreateIssue(ctx, scopedAlice, bobPublic, "sneaky", ""); !errors.Is(err, ErrForbidden) {
+		t.Errorf("CreateIssue outside Grant.Repos: %v, want ErrForbidden", err)
+	}
+	if err := f.Comment(ctx, scopedAlice, bobPublic, aliceIssue, &store.Comment{Body: "sneaky"}); !errors.Is(err, ErrForbidden) {
+		t.Errorf("Comment outside Grant.Repos: %v, want ErrForbidden", err)
+	}
+	if _, err := f.OpenPR(ctx, scopedAlice, bobPublic, "main", bobPublic, "feat", "sneaky", ""); !errors.Is(err, ErrForbidden) {
+		t.Errorf("OpenPR outside Grant.Repos: %v, want ErrForbidden", err)
+	}
+	if err := f.EditIssue(ctx, scopedAlice, bobPublic, aliceIssue); !errors.Is(err, ErrForbidden) {
+		t.Errorf("EditIssue outside Grant.Repos: %v, want ErrForbidden", err)
+	}
+	if err := f.SetIssueState(ctx, scopedAlice, bobPublic, aliceIssue, "closed"); !errors.Is(err, ErrForbidden) {
+		t.Errorf("SetIssueState outside Grant.Repos: %v, want ErrForbidden", err)
+	}
+	if err := f.MoveCard(ctx, scopedAlice, bobPublic, aliceIssue, board.Lanes[1].Column.ID, 0); !errors.Is(err, ErrForbidden) {
+		t.Errorf("MoveCard outside Grant.Repos: %v, want ErrForbidden", err)
+	}
+
+	// With AnonymousRead=true, reading bob/open is allowed (same as anonymous).
+	if acc := f.AccessLevel(ctx, scopedAlice, bobPublic); acc != store.AccessRead {
+		t.Errorf("AnonymousRead=true AccessLevel(bob/open) = %v, want read", acc)
+	}
+
+	// With AnonymousRead=false, a repo-scoped token must NOT read non-private repos outside Grant.Repos.
+	f.Cfg.AnonymousRead = false
+	if acc := f.AccessLevel(ctx, scopedAlice, bobPublic); acc != store.AccessNone {
+		t.Errorf("AnonymousRead=false AccessLevel(bob/open) = %v, want none", acc)
+	}
+	if _, _, err := f.ResolveRepo(ctx, scopedAlice, "bob/open", store.AccessRead); !errors.Is(err, ErrNotFound) {
+		t.Errorf("AnonymousRead=false ResolveRepo(bob/open) = %v, want ErrNotFound", err)
+	}
+	if acc := f.AccessLevel(ctx, scopedAlice, aliceRepo); acc != store.AccessWrite {
+		t.Errorf("AnonymousRead=false AccessLevel(alice/app) = %v, want write", acc)
+	}
+	vis, err := f.VisibleRepos(ctx, scopedAlice)
+	if err != nil || len(vis) != 1 || vis[0].FullName() != "alice/app" {
+		t.Errorf("AnonymousRead=false VisibleRepos = %v (err=%v), want only [alice/app]", vis, err)
+	}
+	if res, err := f.SearchCode(ctx, scopedAlice, nil, CodeQuery{Text: "hi"}); err != nil || len(res.Matches) != 0 {
+		t.Errorf("AnonymousRead=false SearchCode leaked bob/open: %+v err=%v", res, err)
 	}
 }

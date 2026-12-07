@@ -152,12 +152,12 @@ func (f *Forge) SearchCode(ctx context.Context, actor *store.User, scope *store.
 	}
 	var repos []*store.Repo
 	if scope != nil {
-		if f.Store.AccessLevel(ctx, actor, scope) < store.AccessRead {
+		if f.AccessLevel(ctx, actor, scope) < store.AccessRead {
 			return nil, ErrNotFound
 		}
 		repos = []*store.Repo{scope}
 	} else {
-		all, err := f.Store.VisibleRepos(ctx, actor)
+		all, err := f.VisibleRepos(ctx, actor)
 		if err != nil {
 			return nil, err
 		}

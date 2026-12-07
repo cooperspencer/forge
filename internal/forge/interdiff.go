@@ -36,7 +36,7 @@ func (f *Forge) recordRevision(ctx context.Context, base *store.Repo, pr *store.
 
 // PRRevisions lists the heads a pull request has had, oldest first.
 func (f *Forge) PRRevisions(ctx context.Context, actor *store.User, r *store.Repo, i *store.Issue) ([]store.PRRevision, error) {
-	if f.Store.AccessLevel(ctx, actor, r) < store.AccessRead {
+	if f.AccessLevel(ctx, actor, r) < store.AccessRead {
 		return nil, ErrNotFound
 	}
 	if !i.IsPR {

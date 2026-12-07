@@ -115,10 +115,7 @@ func (f *Forge) packageAccess(ctx context.Context, a PkgActor, owner *store.User
 		a = PkgActor{} // other packages: like an anonymous client
 	}
 	if repo != nil {
-		if a.User == nil && !f.Cfg.AnonymousRead {
-			return store.AccessNone
-		}
-		return f.Store.AccessLevel(ctx, a.User, repo)
+		return f.AccessLevel(ctx, a.User, repo)
 	}
 	u := a.User
 	switch {

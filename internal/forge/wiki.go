@@ -97,7 +97,7 @@ type WikiPage struct {
 }
 
 func (f *Forge) wikiRead(ctx context.Context, actor *store.User, r *store.Repo) error {
-	if f.Store.AccessLevel(ctx, actor, r) < store.AccessRead {
+	if f.AccessLevel(ctx, actor, r) < store.AccessRead {
 		return ErrNotFound
 	}
 	return nil

@@ -148,10 +148,19 @@ func TestScopedTokens(t *testing.T) {
 	// --- issues only
 	iss := mk("issues:write", "admin/*", time.Time{})
 	expect(iss, "POST", A+"/issues", map[string]string{"title": "from a token"}, 201, "from a token")
+	expect(iss, "POST", "/api/v1/repos/bob/open/issues", map[string]string{"title": "outside scope"}, 403, "")
 	expect(iss, "GET", A+"/tree", nil, 403, "code:read")
 	if out, err := runGit(clone, "clone", "-q", gitURL(iss, "admin/app"), "i"); err == nil || !strings.Contains(out, "code:read") {
 		t.Errorf("clone with an issues token: %v\n%s", err, out)
 	}
+
+	// When anonymous_read is false, a repo-scoped token must not read public repos outside its list.
+	f.Cfg.AnonymousRead = false
+	expect(ro, "GET", "/api/v1/repos/bob/open/branches", nil, 404, "")
+	if _, b := call(ro, "GET", "/api/v1/repos", nil); strings.Contains(b, "bob/open") || !strings.Contains(b, `"admin/app"`) {
+		t.Errorf("repo list with anonymous_read=false: %s", b)
+	}
+	f.Cfg.AnonymousRead = true
 
 	// --- admin scope, but not site admin: bob's private repo is out of reach
 	adm := mk("admin code:read", "", time.Time{})

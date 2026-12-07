@@ -36,7 +36,7 @@ func (f *Forge) installHooks() error {
 
 // Protections lists a repository's rules (readers may see them).
 func (f *Forge) Protections(ctx context.Context, actor *store.User, r *store.Repo) ([]protect.Rule, error) {
-	if f.Store.AccessLevel(ctx, actor, r) < store.AccessRead {
+	if f.AccessLevel(ctx, actor, r) < store.AccessRead {
 		return nil, ErrNotFound
 	}
 	return f.Store.Protections(ctx, r.ID)
