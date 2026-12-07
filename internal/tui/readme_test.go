@@ -80,7 +80,7 @@ func TestTabBelow(t *testing.T) {
 			seps++
 		}
 	}
-	if seps != 1 || lipgloss.Height(v) != 30 {
+	if seps != 0 || lipgloss.Height(v) != 30 {
 		t.Errorf("no README:\n%s", v)
 	}
 	if tab.List.h != 28 {

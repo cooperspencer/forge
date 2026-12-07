@@ -78,8 +78,9 @@ func NewTabPage(ctx *Ctx, title string, tabs []*Tab) *TabPage {
 	return p
 }
 
-func (p *TabPage) Title() string { return p.title }
-func (p *TabPage) cur() *Tab     { return p.tabs[p.t.Active] }
+func (p *TabPage) Title() string     { return p.title }
+func (p *TabPage) ActiveTab() string { return p.cur().Name }
+func (p *TabPage) cur() *Tab         { return p.tabs[p.t.Active] }
 
 func (p *TabPage) Capturing() bool {
 	t := p.cur()
@@ -262,8 +263,7 @@ func (p *TabPage) View() string {
 	if p.top != nil {
 		b.WriteString(p.fit(p.top()) + "\n")
 	}
-	b.WriteString(p.t.View(p.ctx.St, p.w) + "\n")
-	b.WriteString(p.ctx.St.Faint.Render(strings.Repeat("─", p.w)) + "\n")
+	b.WriteString(p.t.View(p.ctx.St, p.w) + "\n\n")
 	t := p.cur()
 	if t.Header != nil {
 		b.WriteString(p.fit(t.Header()) + "\n")
@@ -277,7 +277,7 @@ func (p *TabPage) View() string {
 			if len(lines) > t.belowH {
 				lines = append(lines[:t.belowH-1], p.ctx.St.Faint.Render("  "+t.BelowMore))
 			}
-			b.WriteString("\n" + p.ctx.St.Faint.Render(strings.Repeat("─", p.w)) + "\n" + p.fit(strings.Join(lines, "\n")))
+			b.WriteString("\n" + p.ctx.St.TabSep.Render(strings.Repeat("─", p.w)) + "\n" + p.fit(strings.Join(lines, "\n")))
 		}
 	}
 	return b.String()

@@ -270,7 +270,7 @@ func (l *List) View() string {
 				parts = append(parts, cell(c.Title, ws[i], c.Right))
 			}
 		}
-		b.WriteString(l.st.ColHeader.Render(" "+strings.Join(parts, " ")) + "\n")
+		b.WriteString(l.st.ColHeader.Render("  "+strings.Join(parts, " ")) + "\n")
 	}
 	bh := l.bodyHeight()
 	if len(l.visible) == 0 {
@@ -290,14 +290,15 @@ func (l *List) View() string {
 			}
 			parts = append(parts, cell(v, ws[c], l.cols[c].Right))
 		}
-		line := " " + strings.Join(parts, " ") + " "
+		line := "  " + strings.Join(parts, " ")
 		if i == l.cursor {
-			// strip inner styling so the selection background is continuous
-			plain := cell(ansi.Strip(line), l.w, false)
+			// soft-serve style: a bar on the left and the row in one colour
+			// (inner styling stripped so it reads as one selection)
+			plain := ansi.Strip(strings.Join(parts, " "))
 			if l.focused {
-				line = l.st.Selected.Render(plain)
+				line = l.st.SelBar.Render("┃ ") + l.st.SelText.Render(plain)
 			} else {
-				line = l.st.SelectedBlur.Render(plain)
+				line = l.st.Faint.Render("│ ") + l.st.SelectedBlur.Render(plain)
 			}
 		}
 		b.WriteString(l.st.Zone(fmt.Sprintf("row:%d", i), line))

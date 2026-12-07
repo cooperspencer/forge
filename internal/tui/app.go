@@ -98,6 +98,8 @@ type App struct {
 	sub    <-chan string
 	unsub  func()
 	unread int
+	// noMouse: mouse reporting is off (ctrl+g) so the terminal can select text
+	noMouse bool
 }
 
 func New(ctx *Ctx, first Page) *App {
@@ -151,7 +153,9 @@ func (a *App) refreshUnread() {
 	}
 }
 
-const headerH, footerH = 2, 2
+// header: a blank line, the server badge and crumbs, a blank line;
+// footer: a blank line, the status bar, the key hints.
+const headerH, footerH = 3, 3
 
 func (a *App) contentSize() (int, int) {
 	h := a.h - headerH - footerH
@@ -231,6 +235,13 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.KeyMsg:
 		if msg.String() == "ctrl+c" {
 			return a, tea.Quit
+		}
+		if msg.String() == "ctrl+g" { // works while typing too
+			a.noMouse = !a.noMouse
+			if a.noMouse {
+				return a, tea.Batch(tea.DisableMouse, toast("mouse off: drag to select text · ctrl+g turns it back on"))
+			}
+			return a, tea.Batch(tea.EnableMouseCellMotion, toast("mouse on · ctrl+g to select text"))
 		}
 		if !a.reauth() {
 			return a, tea.Quit
@@ -353,7 +364,7 @@ func (a *App) View() string {
 		if t := p.Title(); t != "" {
 			c := st.Crumb.Render(t)
 			if i < len(a.stack)-1 {
-				c = st.Zone(fmt.Sprintf("crumb:%d", i), c)
+				c = st.Zone(fmt.Sprintf("crumb:%d", i), st.Subtle.Render(t))
 			}
 			crumbs = append(crumbs, c)
 		}
@@ -361,24 +372,11 @@ func (a *App) View() string {
 	if len(crumbs) > 3 {
 		crumbs = append([]string{st.Crumb.Render("…")}, crumbs[len(crumbs)-3:]...)
 	}
-	left := st.Zone("home", st.Brand.Render(a.ctx.F.Cfg.Name)) + " " + strings.Join(crumbs, st.CrumbSep.Render(" › "))
-	who := "anonymous"
-	if a.ctx.User != nil {
-		who = a.ctx.User.Name
-		if a.ctx.User.IsAdmin {
-			who += " (admin)"
-		}
+	left := st.Zone("home", st.Brand.Render(a.ctx.F.Cfg.Name)) + "  " + strings.Join(crumbs, st.CrumbSep.Render(" › "))
+	if ansi.StringWidth(left) > a.w-2 {
+		left = ansi.Truncate(left, a.w-2, "…")
 	}
-	right := st.User.Render(who)
-	if a.unread > 0 {
-		right = st.Label.Render(fmt.Sprintf("● %d ", a.unread)) + right
-	}
-	gap := a.w - ansi.StringWidth(left) - ansi.StringWidth(right) - 2
-	if gap < 1 {
-		left = ansi.Truncate(left, a.w-ansi.StringWidth(right)-3, "…")
-		gap = 1
-	}
-	header := st.Header.Render(left+strings.Repeat(" ", gap)+right) + "\n" + st.Faint.Render(strings.Repeat("─", a.w))
+	header := "\n" + st.Header.Render(left) + "\n"
 
 	w, h := a.contentSize()
 	var body string
@@ -389,30 +387,65 @@ func (a *App) View() string {
 	}
 	body = lipgloss.NewStyle().Width(w).Height(h).MaxHeight(h).MaxWidth(w).Render(body)
 
-	// footer: toast or key hints
-	var foot string
-	if a.toast != "" {
-		if a.toastE {
-			foot = st.Error.Render("✗ " + a.toast)
-		} else {
-			foot = st.Status.Render("✓ " + a.toast)
-		}
-	} else {
-		keys := append(a.top().Keys(), Key{"?", "help"})
-		if len(a.stack) > 1 {
-			keys = append(keys, Key{"esc", "back"})
-		} else {
-			keys = append(keys, Key{"q", "quit"})
-		}
-		var parts []string
-		for _, k := range keys {
-			parts = append(parts, st.KeyZone(k.Key, st.Key.Render(k.Key)+" "+st.KeyDesc.Render(k.Desc)))
-		}
-		foot = strings.Join(parts, st.Faint.Render(" · "))
-	}
-	foot = ansi.Truncate(foot, a.w-2, "…")
-	footer := st.Faint.Render(strings.Repeat("─", a.w)) + "\n" + st.Footer.Render(foot)
+	footer := "\n" + a.statusBar() + "\n" + a.helpLine()
 	return st.scan(header + "\n" + body + "\n" + footer)
+}
+
+// statusBar is soft-serve's segmented bar: the current screen, a toast (or
+// nothing), unread notifications and who is signed in.
+func (a *App) statusBar() string {
+	st := a.ctx.St
+	key := st.BarKey.Render(a.top().Title())
+	if t, ok := a.top().(interface{ ActiveTab() string }); ok && t.ActiveTab() != "" {
+		key = st.BarKey.Render(t.ActiveTab())
+	}
+	who := "anonymous"
+	if a.ctx.User != nil {
+		who = a.ctx.User.Name
+		if a.ctx.User.IsAdmin {
+			who += " (admin)"
+		}
+	}
+	right := st.BarUser.Render(who)
+	if a.unread > 0 {
+		right = st.BarInfo.Render(fmt.Sprintf("● %d unread", a.unread)) + right
+	}
+	space := a.w - 2 - ansi.StringWidth(key) - ansi.StringWidth(right)
+	var mid string
+	switch {
+	case a.toast != "" && a.toastE:
+		mid = st.Error.Render("✗ " + a.toast)
+	case a.toast != "":
+		mid = st.BarValue.Render(st.Status.Render("✓ " + a.toast))
+	}
+	if ansi.StringWidth(mid) > space {
+		mid = ansi.Truncate(mid, max(space, 0), "…")
+	}
+	if pad := space - ansi.StringWidth(mid); pad > 0 {
+		mid += st.BarValue.Padding(0).Render(strings.Repeat(" ", pad))
+	}
+	bar := key + mid + right
+	if ansi.StringWidth(bar) > a.w-2 {
+		bar = ansi.Truncate(bar, a.w-2, "")
+	}
+	return " " + bar
+}
+
+// helpLine lists the screen's keys, dim and separated by bullets; a click on
+// one presses it.
+func (a *App) helpLine() string {
+	st := a.ctx.St
+	keys := append(a.top().Keys(), Key{"?", "help"})
+	if len(a.stack) > 1 {
+		keys = append(keys, Key{"esc", "back"})
+	} else {
+		keys = append(keys, Key{"q", "quit"})
+	}
+	var parts []string
+	for _, k := range keys {
+		parts = append(parts, st.KeyZone(k.Key, st.Key.Render(k.Key)+" "+st.KeyDesc.Render(k.Desc)))
+	}
+	return st.Footer.Render(ansi.Truncate(strings.Join(parts, st.KeySep.Render(" • ")), a.w-2, "…"))
 }
 
 func (a *App) helpView(w, h int) string {
@@ -421,7 +454,7 @@ func (a *App) helpView(w, h int) string {
 		var b strings.Builder
 		b.WriteString(st.Title.Render(title) + "\n")
 		for _, k := range keys {
-			b.WriteString(fmt.Sprintf("  %s  %s\n", st.Key.Render(fmt.Sprintf("%-10s", k.Key)), st.KeyDesc.Render(k.Desc)))
+			b.WriteString(fmt.Sprintf("  %s  %s\n", st.Label.Render(fmt.Sprintf("%-10s", k.Key)), st.Subtle.Render(k.Desc)))
 		}
 		return b.String()
 	}
@@ -429,6 +462,7 @@ func (a *App) helpView(w, h int) string {
 		{"↑/↓ j/k", "move"}, {"enter", "open"}, {"tab/⇧tab", "next/prev tab"}, {"1-9, 0", "jump to tab"},
 		{"/", "filter list"}, {"esc", "back / clear filter"}, {"H", "home"}, {"r", "refresh"},
 		{"ctrl+u/d", "half page up/down"}, {"q", "back / quit"}, {"ctrl+c", "quit"},
+		{"ctrl+g", "mouse on/off (off: select text)"},
 	}
 	content := section("Global", global) + "\n" + section("This screen", a.top().Keys()) +
 		"\n" + st.Faint.Render("press any key to close")
@@ -479,36 +513,38 @@ func (t *Tabs) View(st *Styles, w int) string {
 	render := func(numbers bool) []string {
 		var parts []string
 		for i, n := range t.Names {
-			label := n
-			if numbers && i < 10 { // digits 1-9 and 0 select the first ten tabs
-				label = fmt.Sprintf("%d %s", (i+1)%10, n)
-			}
+			label := st.Tab.Render(n)
 			if i == t.Active {
-				parts = append(parts, st.Zone(fmt.Sprintf("tab:%d", i), st.TabActive.Render(label)))
-			} else {
-				parts = append(parts, st.Zone(fmt.Sprintf("tab:%d", i), st.Tab.Render(label)))
+				label = st.TabActive.Render(n)
 			}
+			if numbers && i < 10 { // digits 1-9 and 0 select the first ten tabs
+				label = st.TabNum.Render(fmt.Sprintf("%d ", (i+1)%10)) + label
+			}
+			if i > 0 {
+				label = st.TabSep.Render(" │ ") + label
+			}
+			parts = append(parts, st.Zone(fmt.Sprintf("tab:%d", i), label))
 		}
 		return parts
 	}
 	parts := render(true)
-	if width(parts) > w {
+	if width(parts)+1 > w {
 		parts = render(false)
 	}
 	// still too wide: drop tabs on the left until the active one fits
 	// (with room for the "‹" and "…" markers)
 	need := func(from int) int {
-		n := width(parts[from:t.Active+1]) + 1
+		n := width(parts[from:t.Active+1]) + 2
 		if from > 0 {
 			n++
 		}
 		return n
 	}
 	from := 0
-	for from < t.Active && width(parts) > w && need(from) > w {
+	for from < t.Active && width(parts)+1 > w && need(from) > w {
 		from++
 	}
-	line := strings.Join(parts[from:], "")
+	line := " " + strings.Join(parts[from:], "")
 	if from > 0 {
 		line = st.Faint.Render("‹") + line
 	}

@@ -70,8 +70,9 @@ ssh -p 23231 localhost runner create builder-1                # prints a token (
 | `r` | refresh · `?` help for the current screen |
 
 The mouse works too: click a tab, a row (click it again to open it), a breadcrumb to go back, a form
-field, or any key hint in the footer to run it; the wheel scrolls. Hold `shift` while dragging to
-select text in your terminal.
+field, or any key hint in the footer to run it; the wheel scrolls. To select text, press `ctrl+g`
+to turn the mouse off (and again to turn it back on), or hold your terminal's bypass modifier while
+dragging (`shift` in most terminals, `⌥ option` in iTerm2, `fn` in macOS Terminal).
 
 Screens and their main actions:
 

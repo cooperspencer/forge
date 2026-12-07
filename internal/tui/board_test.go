@@ -81,8 +81,8 @@ func TestTabsView(t *testing.T) {
 	if v := ansi.Strip(tb.View(st, 200)); !strings.Contains(v, "1 Code") || !strings.Contains(v, "0 Packages") || strings.Contains(v, "1 Settings") {
 		t.Errorf("wide: %q", v)
 	}
-	if v := ansi.Strip(tb.View(st, 120)); strings.Contains(v, "1 Code") || !strings.Contains(v, "Settings") {
-		t.Errorf("120: %q", v)
+	if v := ansi.Strip(tb.View(st, 130)); strings.Contains(v, "1 Code") || !strings.Contains(v, "Settings") {
+		t.Errorf("130: %q", v)
 	}
 	tb.Active = len(names) - 1
 	v := ansi.Strip(tb.View(st, 80))

@@ -168,6 +168,14 @@ func TestClickFrame(t *testing.T) {
 		t.Errorf("click on a footer hint: pressed %q", pressed)
 	}
 
+	// ctrl+g turns mouse reporting off (to select text) and on again
+	if _, cmd := app.Update(tea.KeyMsg{Type: tea.KeyCtrlG}); cmd == nil || !app.noMouse {
+		t.Errorf("ctrl+g didn't turn the mouse off")
+	}
+	if app.Update(tea.KeyMsg{Type: tea.KeyCtrlG}); app.noMouse {
+		t.Errorf("second ctrl+g didn't turn the mouse back on")
+	}
+
 	app.Update(pushMsg{NewTextPage(ctx, "Detail", "body")})
 	app.Update(shown(t, st, app.View()).at("Home"))
 	if len(app.stack) != 1 {
