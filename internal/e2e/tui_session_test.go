@@ -5,7 +5,9 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"io"
+	"strings"
 	"testing"
+	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -76,4 +78,81 @@ func TestTUISessionReauth(t *testing.T) {
 	if press("j") {
 		t.Error("the session survived the deletion of its account")
 	}
+}
+
+func TestTUIRegisterEscRespectsAnonymousRead(t *testing.T) {
+	e := setup(t)
+	ctx := context.Background()
+	f := e.f
+
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	pk, _ := gossh.NewPublicKey(pub)
+
+	r, err := f.CreateRepo(ctx, e.admin, e.admin.Name, "pub", "visible only if anon allowed", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.CreateIssue(ctx, e.admin, r, "hello", "world"); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("anonymous_read false quits on esc and hides feed/repos", func(t *testing.T) {
+		f.Cfg.AnonymousRead = false
+		c := &tui.Ctx{F: f, User: nil, PubKey: pk, St: tui.NewStyles(lipgloss.NewRenderer(io.Discard)), Ctx: ctx}
+		reg := tui.NewRegisterPage(c, false)
+		app := tui.New(c, reg)
+		t.Cleanup(app.Close)
+		app.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+
+		view := app.View()
+		if strings.Contains(view, "browse anonymously") {
+			t.Errorf("register view advertised anonymous browsing with AnonymousRead=false: %q", view)
+		}
+		if !strings.Contains(view, "esc to quit") {
+			t.Errorf("register view missing quit hint with AnonymousRead=false: %q", view)
+		}
+
+		_, cmd := app.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		if cmd == nil {
+			t.Fatal("esc on register page returned nil cmd with AnonymousRead=false")
+		}
+		if _, quit := cmd().(tea.QuitMsg); !quit {
+			t.Fatalf("esc on register page did not quit with AnonymousRead=false; got %T", cmd())
+		}
+
+		// Defense-in-depth: Forge read helpers return empty when AnonymousRead=false.
+		if rs, err := f.VisibleRepos(ctx, nil); err != nil || len(rs) != 0 {
+			t.Errorf("VisibleRepos(nil) with AnonymousRead=false = %d, %v", len(rs), err)
+		}
+		if evs, err := f.Feed(ctx, nil, 50); err != nil || len(evs) != 0 {
+			t.Errorf("Feed(nil) with AnonymousRead=false = %d, %v", len(evs), err)
+		}
+		if cs, err := f.Contributions(ctx, nil, e.admin.ID, time.Now().Add(-24*time.Hour)); err != nil || len(cs) != 0 {
+			t.Errorf("Contributions(nil) with AnonymousRead=false = %d, %v", len(cs), err)
+		}
+		if acc := c.Access(r); acc != store.AccessNone {
+			t.Errorf("Ctx.Access(pub) with AnonymousRead=false = %v, want AccessNone", acc)
+		}
+	})
+
+	t.Run("anonymous_read true allows browsing on esc", func(t *testing.T) {
+		f.Cfg.AnonymousRead = true
+		c := &tui.Ctx{F: f, User: nil, PubKey: pk, St: tui.NewStyles(lipgloss.NewRenderer(io.Discard)), Ctx: ctx}
+		reg := tui.NewRegisterPage(c, false)
+		app := tui.New(c, reg)
+		t.Cleanup(app.Close)
+		app.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
+
+		if view := app.View(); !strings.Contains(view, "browse anonymously") {
+			t.Errorf("register view missing anonymous browsing hint: %q", view)
+		}
+
+		_, cmd := app.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		if cmd == nil {
+			t.Fatal("esc on register page returned nil cmd")
+		}
+		if _, quit := cmd().(tea.QuitMsg); quit {
+			t.Fatal("esc on register page unexpectedly quit with AnonymousRead=true")
+		}
+	})
 }

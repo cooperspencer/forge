@@ -254,7 +254,7 @@ func (x *prCreateCmd) Run(c *CLI) error {
 			return err
 		}
 	} else if head.ForkOf != 0 {
-		if p, err := c.F.Store.RepoByID(c.Ctx, head.ForkOf); err == nil && c.F.Store.AccessLevel(c.Ctx, c.User, p) >= store.AccessRead {
+		if p, err := c.F.Store.RepoByID(c.Ctx, head.ForkOf); err == nil && c.F.AccessLevel(c.Ctx, c.User, p) >= store.AccessRead {
 			target = p
 		}
 	}

@@ -255,6 +255,13 @@ func (c *CLI) needUser() error {
 	return nil
 }
 
+func (c *CLI) needRead() error {
+	if c.User == nil && !c.F.Cfg.AnonymousRead {
+		return c.needUser()
+	}
+	return nil
+}
+
 func (c *CLI) admin() error {
 	if c.User == nil || !c.User.SiteAdmin() {
 		return forge.ErrForbidden

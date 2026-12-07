@@ -30,7 +30,7 @@ func newActivityGraph(ctx *Ctx, who *store.User) *activityGraph {
 
 func (a *activityGraph) Load() {
 	now := time.Now()
-	cs, _ := a.ctx.F.Store.Contributions(a.ctx.Ctx, a.ctx.User, a.who.ID, heatmap.Since(now, time.Local, heatmap.MaxWeeks))
+	cs, _ := a.ctx.F.Contributions(a.ctx.Ctx, a.ctx.User, a.who.ID, heatmap.Since(now, time.Local, heatmap.MaxWeeks))
 	a.g = heatmap.New(cs, now, time.Local)
 	a.stat = a.g.Stats(heatmap.MaxWeeks)
 }

@@ -96,7 +96,7 @@ func (a *App) commands() []command {
 		c.Kind = "General"
 		cmds = append(cmds, c)
 	}
-	repos, _ := a.ctx.F.Store.VisibleRepos(a.ctx.Ctx, a.ctx.User)
+	repos, _ := a.ctx.F.VisibleRepos(a.ctx.Ctx, a.ctx.User)
 	for _, r := range repos {
 		cmds = append(cmds, command{Label: r.FullName(), Kind: "Repository", Desc: r.Description,
 			Run: func() tea.Cmd { return push(NewRepoPage(a.ctx, r)) }})

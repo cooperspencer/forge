@@ -377,6 +377,14 @@ func (s *Store) Feed(ctx context.Context, u *User, limit int) ([]Event, error) {
 	if err != nil || len(repos) == 0 {
 		return nil, err
 	}
+	return s.FeedIn(ctx, repos, limit)
+}
+
+// FeedIn returns recent events restricted to repos.
+func (s *Store) FeedIn(ctx context.Context, repos []*Repo, limit int) ([]Event, error) {
+	if len(repos) == 0 {
+		return nil, nil
+	}
 	ids := make([]string, len(repos))
 	for i, r := range repos {
 		ids[i] = fmt.Sprint(r.ID)

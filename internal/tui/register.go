@@ -34,6 +34,9 @@ func (r *registerPage) Title() string { return "Register" }
 
 func (r *registerPage) Update(msg tea.Msg) (Page, tea.Cmd) {
 	if km, ok := msg.(tea.KeyMsg); ok && km.String() == "esc" {
+		if !r.ctx.F.Cfg.AnonymousRead {
+			return r, tea.Quit
+		}
 		// skip registration and browse anonymously
 		return r, replace(NewHome(r.ctx))
 	}
@@ -43,7 +46,11 @@ func (r *registerPage) Update(msg tea.Msg) (Page, tea.Cmd) {
 
 func (r *registerPage) View() string {
 	fp := r.ctx.St.Faint.Render(fmt.Sprintf("  key %s", fingerprint(r.ctx)))
-	return lipgloss.JoinVertical(lipgloss.Left, r.FormPage.View(), fp, r.ctx.St.Faint.Render("  esc to browse anonymously"))
+	hint := "  esc to browse anonymously"
+	if !r.ctx.F.Cfg.AnonymousRead {
+		hint = "  esc to quit"
+	}
+	return lipgloss.JoinVertical(lipgloss.Left, r.FormPage.View(), fp, r.ctx.St.Faint.Render(hint))
 }
 
 func fingerprint(ctx *Ctx) string {

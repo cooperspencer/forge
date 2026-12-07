@@ -257,7 +257,7 @@ func (x *userDeleteCmd) Run(c *CLI) error {
 	if u.ID == c.User.ID {
 		return fmt.Errorf("you cannot delete yourself")
 	}
-	repos, _ := c.F.Store.VisibleRepos(c.Ctx, c.User)
+	repos, _ := c.F.VisibleRepos(c.Ctx, c.User)
 	for _, r := range repos {
 		if r.OwnerID == u.ID {
 			if err := c.F.DeleteRepo(c.Ctx, c.User, r); err != nil {
@@ -309,6 +309,9 @@ type userRenameCmd struct {
 }
 
 func (x *userRenameCmd) Run(c *CLI) error {
+	if err := c.needUser(); err != nil {
+		return err
+	}
 	target, newName := c.User, x.First
 	if x.Second != "" {
 		u, err := c.F.Store.UserByName(c.Ctx, x.First)
@@ -316,9 +319,6 @@ func (x *userRenameCmd) Run(c *CLI) error {
 			return err
 		}
 		target, newName = u, x.Second
-	}
-	if target == nil {
-		return c.needUser()
 	}
 	old := target.Name
 	if err := c.F.RenameUser(c.Ctx, c.User, target, newName); err != nil {
@@ -491,9 +491,15 @@ type orgMembersCmd struct {
 }
 
 func (x *orgMembersCmd) Run(c *CLI) error {
+	if err := c.needUser(); err != nil {
+		return err
+	}
 	o, err := c.org(x.Org)
 	if err != nil {
 		return err
+	}
+	if !c.F.CanViewOrg(c.Ctx, c.User, o) {
+		return forge.ErrForbidden
 	}
 	ms, err := c.F.Store.OrgMembers(c.Ctx, o.ID)
 	if err != nil {
@@ -512,6 +518,9 @@ type orgAddCmd struct {
 }
 
 func (x *orgAddCmd) Run(c *CLI) error {
+	if err := c.needUser(); err != nil {
+		return err
+	}
 	o, err := c.org(x.Org)
 	if err != nil {
 		return err
@@ -532,6 +541,9 @@ type orgRemoveCmd struct {
 }
 
 func (x *orgRemoveCmd) Run(c *CLI) error {
+	if err := c.needUser(); err != nil {
+		return err
+	}
 	o, err := c.org(x.Org)
 	if err != nil {
 		return err

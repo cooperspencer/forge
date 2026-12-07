@@ -22,6 +22,9 @@ type packageListCmd struct {
 }
 
 func (x *packageListCmd) Run(c *CLI) error {
+	if err := c.needRead(); err != nil {
+		return err
+	}
 	var owner *store.User
 	if x.Owner != "" {
 		var err error

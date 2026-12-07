@@ -33,7 +33,10 @@ type repoCmds struct {
 type repoListCmd struct{}
 
 func (repoListCmd) Run(c *CLI) error {
-	rs, err := c.F.Store.VisibleRepos(c.Ctx, c.User)
+	if err := c.needRead(); err != nil {
+		return err
+	}
+	rs, err := c.F.VisibleRepos(c.Ctx, c.User)
 	if err != nil {
 		return err
 	}
@@ -219,7 +222,7 @@ func (x *repoCollabCmd) Run(c *CLI) error {
 		}
 		return w.Flush()
 	}
-	if c.F.Store.AccessLevel(c.Ctx, c.User, r) < store.AccessAdmin {
+	if c.F.AccessLevel(c.Ctx, c.User, r) < store.AccessAdmin {
 		return forge.ErrForbidden
 	}
 	u, err := c.F.Store.UserByName(c.Ctx, x.User)

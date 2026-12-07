@@ -19,7 +19,7 @@ func NewHome(ctx *Ctx) Page {
 		Column{Title: "REPOSITORY", Flex: 2}, Column{Title: "DESCRIPTION", Flex: 3}, Column{Title: "", Width: 8}, Column{Title: "UPDATED", Width: 10, Right: true})}
 	repos.List.Empty = "No repositories yet. Press n to create one, or push to an empty one."
 	repos.Load = func() []Row {
-		rs, _ := f.Store.VisibleRepos(c, ctx.User)
+		rs, _ := f.VisibleRepos(c, ctx.User)
 		var rows []Row
 		for _, r := range rs {
 			vis := st.Faint.Render("public")
@@ -64,7 +64,7 @@ func NewHome(ctx *Ctx) Page {
 		if graph != nil {
 			graph.Load()
 		}
-		evs, _ := f.Store.Feed(c, ctx.User, 200)
+		evs, _ := f.Feed(c, ctx.User, 200)
 		return eventRows(st, evs)
 	}
 	activity.Keys = []Key{{"enter", "open repo"}}
@@ -612,7 +612,7 @@ func usersTab(ctx *Ctx) *Tab {
 			}
 			return push(NewConfirm(ctx, "Delete "+u.Name+" and all their repositories?", func() tea.Cmd {
 				return do(func() error {
-					repos, _ := f.Store.VisibleRepos(c, ctx.User)
+					repos, _ := f.VisibleRepos(c, ctx.User)
 					for _, r := range repos {
 						if r.OwnerID == u.ID {
 							if err := f.DeleteRepo(c, ctx.User, r); err != nil {

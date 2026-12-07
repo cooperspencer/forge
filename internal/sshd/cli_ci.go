@@ -275,6 +275,9 @@ func (x *ciLintCmd) Run(c *CLI) error {
 // secretTarget resolves "owner/name" to a repository or a bare "owner" to a
 // user or organization whose secrets all its repositories inherit.
 func (c *CLI) secretTarget(arg string) (*store.Repo, *store.User, error) {
+	if err := c.needUser(); err != nil {
+		return nil, nil, err
+	}
 	if strings.Contains(arg, "/") {
 		r, err := c.repo(arg, store.AccessAdmin)
 		return r, nil, err

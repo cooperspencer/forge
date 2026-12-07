@@ -26,7 +26,7 @@ type Ctx struct {
 	Ctx    context.Context
 }
 
-func (c *Ctx) Access(r *store.Repo) store.Access { return c.F.Store.AccessLevel(c.Ctx, c.User, r) }
+func (c *Ctx) Access(r *store.Repo) store.Access { return c.F.AccessLevel(c.Ctx, c.User, r) }
 
 // Key is a footer hint.
 type Key struct{ Key, Desc string }

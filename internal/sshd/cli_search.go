@@ -19,6 +19,9 @@ type codeSearchCmd struct {
 }
 
 func (x *codeSearchCmd) Run(c *CLI) error {
+	if err := c.needRead(); err != nil {
+		return err
+	}
 	q, err := forge.ParseCodeQuery(strings.Join(x.Query, " "))
 	if err != nil {
 		return err

@@ -18,6 +18,9 @@ type activityCmd struct {
 var shades = [heatmap.Levels]string{"·", "░", "▒", "▓", "█"}
 
 func (x activityCmd) Run(c *CLI) error {
+	if err := c.needRead(); err != nil {
+		return err
+	}
 	who := c.User
 	if x.User != "" {
 		u, err := c.F.Store.UserByName(c.Ctx, x.User)
@@ -30,7 +33,7 @@ func (x activityCmd) Run(c *CLI) error {
 	}
 	weeks := min(max(x.Weeks, 1), heatmap.MaxWeeks)
 	now := time.Now()
-	cs, err := c.F.Store.Contributions(c.Ctx, c.User, who.ID, heatmap.Since(now, time.Local, weeks))
+	cs, err := c.F.Contributions(c.Ctx, c.User, who.ID, heatmap.Since(now, time.Local, weeks))
 	if err != nil {
 		return err
 	}

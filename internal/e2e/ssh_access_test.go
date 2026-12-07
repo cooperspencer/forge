@@ -95,15 +95,62 @@ func TestSSHUnknownKeys(t *testing.T) {
 	t.Run("open registration accepts unknown keys", func(t *testing.T) {
 		f, addr := startSSH(t, func(c *config.Config) { c.AnonymousRead, c.AllowRegistration = false, true })
 		addUser(f)
+		alice := mustUser(t, f, "alice")
 		if _, err := sshRun(addr, "version", unknown); err != nil {
 			t.Fatalf("unknown key with registration open: %v", err)
 		}
 		// but it can't read anything
-		if _, err := f.CreateRepo(context.Background(), mustUser(t, f, "alice"), "alice", "pub", "", false); err != nil {
+		r, err := f.CreateRepo(context.Background(), alice, "alice", "pub", "public repo", false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.CreateIssue(context.Background(), alice, r, "hello", "world"); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := f.CreateOrg(context.Background(), alice, "acme"); err != nil {
 			t.Fatal(err)
 		}
 		if out, _ := sshRun(addr, "repo info alice/pub", unknown); !strings.Contains(out, "not found") {
 			t.Errorf("unknown key read a repo with anonymous_read off: %q", out)
+		}
+		for _, tc := range []struct {
+			cmd    string
+			forbid string
+		}{
+			{"repo list", "alice/pub"},
+			{"search code hello", "alice/pub"},
+			{"activity alice", "alice:"},
+			{"org members acme", "alice"},
+			{"package list alice", "no user or organization"},
+			{"secret list alice", "no user or organization"},
+			{"user rename alice bob", "not found"},
+		} {
+			out, err := sshRun(addr, tc.cmd, unknown)
+			if err == nil {
+				t.Errorf("%q unexpectedly succeeded for unknown key: %q", tc.cmd, out)
+			}
+			if !strings.Contains(out, "requires a registered SSH key") {
+				t.Errorf("%q error should require a registered key, got: %q", tc.cmd, out)
+			}
+			if strings.Contains(out, tc.forbid) {
+				t.Errorf("%q leaked %q: %q", tc.cmd, tc.forbid, out)
+			}
+		}
+
+		// authenticated non-members still cannot list org members
+		bobSigner, _ := newKey(t, dir, "bob")
+		bob, err := f.Store.CreateUser(context.Background(), "bob", false, false)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := f.AddKey(context.Background(), bob, string(gossh.MarshalAuthorizedKey(bobSigner.PublicKey()))); err != nil {
+			t.Fatal(err)
+		}
+		if out, err := sshRun(addr, "org members acme", bobSigner); err == nil || !strings.Contains(out, "permission denied") || strings.Contains(out, "alice") {
+			t.Errorf("non-member listed org members: %v %q", err, out)
+		}
+		if out, err := sshRun(addr, "org members acme", known); err != nil || !strings.Contains(out, "alice\towner") {
+			t.Errorf("org owner could not list org members: %v %q", err, out)
 		}
 	})
 

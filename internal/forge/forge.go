@@ -262,6 +262,18 @@ func (f *Forge) CanManageOrg(ctx context.Context, actor, org *store.User) bool {
 	return role == "owner"
 }
 
+// CanViewOrg: site admins and org members (including owners).
+func (f *Forge) CanViewOrg(ctx context.Context, actor, org *store.User) bool {
+	if actor == nil || !actor.Grant.CoversOwner(org.Name) {
+		return false
+	}
+	if actor.SiteAdmin() {
+		return true
+	}
+	role, _ := f.Store.OrgRole(ctx, org.ID, actor.ID)
+	return role != ""
+}
+
 // ------------------------------------------------------------------ repos
 
 // AccessLevel resolves actor's effective permission on r, enforcing
@@ -297,6 +309,15 @@ func (f *Forge) VisibleRepos(ctx context.Context, actor *store.User) ([]*store.R
 		}
 	}
 	return out, nil
+}
+
+// Feed returns recent events from repositories visible to viewer.
+func (f *Forge) Feed(ctx context.Context, viewer *store.User, limit int) ([]store.Event, error) {
+	repos, err := f.VisibleRepos(ctx, viewer)
+	if err != nil || len(repos) == 0 {
+		return nil, err
+	}
+	return f.Store.FeedIn(ctx, repos, limit)
 }
 
 // Contributions returns actorID's contributions in repositories visible to viewer.
