@@ -542,7 +542,7 @@ func (s *Store) ClaimJob(ctx context.Context, runnerID int64, runnerLabels []str
 		return nil, err
 	}
 	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT id, labels FROM jobs WHERE status='queued' ORDER BY id LIMIT 100`)
+	rows, err := tx.QueryContext(ctx, `SELECT id, labels FROM jobs WHERE status='queued' ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -565,7 +565,11 @@ func (s *Store) ClaimJob(ctx context.Context, runnerID int64, runnerLabels []str
 			pick = id
 		}
 	}
+	rerr := rows.Err()
 	rows.Close()
+	if rerr != nil {
+		return nil, rerr
+	}
 	if pick == 0 {
 		return nil, ErrNotFound
 	}
