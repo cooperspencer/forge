@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 func TestLevel(t *testing.T) {

@@ -3,7 +3,7 @@
 After I saw that [soft-serve](https://github.com/charmbracelet/soft-serve) was archived, I got kinda sad because I really liked the "everything in the terminal" approach. So I booted up Claude and let it go to work.
 Needless to say, this project was done by Claude with my input. Usually I wouldn't upload it, but I think it is a cool project and I'd be happy if someone used it.
 
-# forge
+# frg
 
 A lightweight, self-hosted git forge with integrated CI/CD, where the **terminal is the primary interface**.
 
@@ -57,32 +57,32 @@ The images are recorded with [vhs](https://github.com/charmbracelet/vhs) against
 ## Quick start
 
 ```sh
-go build -o forge ./cmd/forge        # needs Go ≥ 1.26 and git ≥ 2.38 on the server
+go build -o frg ./cmd/frg        # needs Go ≥ 1.26 and git ≥ 2.38 on the server
 
-./forge serve                        # SSH :23231, HTTP :23232, data in ./data
+./frg serve                        # SSH :23231, HTTP :23232, data in ./data
 ssh -p 23231 localhost               # first key to connect registers and becomes admin
 ```
 
 Or bootstrap the admin non-interactively:
 
 ```sh
-FORGE_INITIAL_ADMIN_KEYS="$(cat ~/.ssh/id_ed25519.pub)" ./forge serve
+FRG_INITIAL_ADMIN_KEYS="$(cat ~/.ssh/id_ed25519.pub)" ./frg serve
 # or, against the data dir directly:
-./forge admin user create --admin alice "$(cat ~/.ssh/id_ed25519.pub)"
+./frg admin user create --admin alice "$(cat ~/.ssh/id_ed25519.pub)"
 ```
 
 Push an existing project (pushing to a repo that doesn't exist creates it, private by default):
 
 ```sh
-git remote add forge ssh://localhost:23231/alice/myproject.git
-git push forge main
+git remote add frg ssh://localhost:23231/alice/myproject.git
+git push frg main
 ```
 
 Start a CI runner on any machine with Docker or Podman:
 
 ```sh
 ssh -p 23231 localhost runner create builder-1                # prints a token (admin only)
-./forge runner --server http://localhost:23232 --token fgr_…   # add --concurrency 4 for parallel jobs
+./frg runner --server http://localhost:23232 --token fgr_…   # add --concurrency 4 for parallel jobs
 ```
 
 ## Using the TUI
@@ -114,7 +114,7 @@ Monokai, Monokai Pro (and its Machine, Octagon, Ristretto, Spectrum and Light fi
 Gruvbox (dark, light), Tokyo Night, Rosé Pine, Kanagawa, Everforest and Solarized (dark, light).
 Every theme but `default` paints its own background, so a light theme works in a dark terminal
 too (with 256 or true colours; on 16-colour terminals the terminal's background stays). `ssh host theme` lists them and `ssh host theme nord` picks one; `theme:` in the config
-(`FORGE_THEME`) sets the default for users who haven't picked one.
+(`FRG_THEME`) sets the default for users who haven't picked one.
 
 Screens and their main actions:
 
@@ -123,7 +123,7 @@ Screens and their main actions:
 - **Issue / PR** — conversation with `c` comment, `e` edit, `L` labels, `x` close/reopen; PRs add `A` approve, `C` request changes, `m` merge (merge / squash / fast-forward), plus Commits, Files (`v` line review comment) and Checks tabs.
 - **Pipeline run** — job list beside the live log (stacked on narrow terminals). `tab` switches focus, `f` toggles follow, `A` approve a held run, `c` cancel, `R` rerun all, `F` rerun failed, `a` artifacts, `s` resolved job spec.
 
-Light terminal? `ssh -o SetEnv=FORGE_THEME=light …` (also honours `COLORFGBG`).
+Light terminal? `ssh -o SetEnv=FRG_THEME=light …` (also honours `COLORFGBG`).
 
 ## SSH command line
 
@@ -159,7 +159,7 @@ OpenSSH joins remote arguments with spaces, so quote multi-word values twice as 
 
 ## Runners on other machines
 
-The server never runs jobs itself; it only schedules them. Runners are separate `forge runner`
+The server never runs jobs itself; it only schedules them. Runners are separate `frg runner`
 processes that can live anywhere that can reach the server's HTTP port — a build box, your
 laptop, an ARM board, a cloud VM. They connect **out** to the server, so they work behind NAT
 and firewalls with no inbound ports.
@@ -168,8 +168,8 @@ and firewalls with no inbound ports.
 # as an admin: register the runner and note the token
 ssh -p 23231 git.example.com runner create build-box
 
-# on the build machine: copy the forge binary over, then
-forge runner --server https://git.example.com --token fgr_… --labels gpu --concurrency 4
+# on the build machine: copy the frg binary over, then
+frg runner --server https://git.example.com --token fgr_… --labels gpu --concurrency 4
 ```
 
 - The runner fetches jobs, clones and uploads artifacts all through `--server`, so the address you
@@ -188,11 +188,11 @@ forge runner --server https://git.example.com --token fgr_… --labels gpu --con
   are online, `runner disable NAME` stops new jobs going to one.
 - Use `https://` for `--server` when the runner is outside a trusted network: the runner token,
   clone tokens and secrets travel over this connection.
-- To run it as a service, see [`deploy/forge-runner.service`](deploy/forge-runner.service).
+- To run it as a service, see [`deploy/frg-runner.service`](deploy/frg-runner.service).
 
 ## Pipelines
 
-Put a pipeline in `.forge.yml` or any number in `.forge/pipelines/*.yml`:
+Put a pipeline in `.frg.yml` or any number in `.frg/pipelines/*.yml`:
 
 ```yaml
 name: ci
@@ -245,17 +245,17 @@ jobs:
 ```
 
 Each job runs in one container (state carries over between steps) with the repository checked out
-at `/workspace`. Steps run with `sh -e`. Jobs get `CI=true` and `FORGE_REPO`, `FORGE_REF`,
-`FORGE_BRANCH`, `FORGE_TAG`, `FORGE_SHA`, `FORGE_TRIGGER`, `FORGE_PIPELINE`, `FORGE_RUN_NUMBER`,
-`FORGE_JOB`, `FORGE_PR_NUMBER`, `FORGE_ACTOR`, `FORGE_SERVER_URL`, `FORGE_REGISTRY`, `FORGE_TOKEN`
+at `/workspace`. Steps run with `sh -e`. Jobs get `CI=true` and `FRG_REPO`, `FRG_REF`,
+`FRG_BRANCH`, `FRG_TAG`, `FRG_SHA`, `FRG_TRIGGER`, `FRG_PIPELINE`, `FRG_RUN_NUMBER`,
+`FRG_JOB`, `FRG_PR_NUMBER`, `FRG_ACTOR`, `FRG_SERVER_URL`, `FRG_REGISTRY`, `FRG_TOKEN`
 (a job-scoped token, see [Packages](#packages)), plus `MATRIX_<KEY>` for matrix
 values. `${{ matrix.key }}` is interpolated in `image`, names, `env` and `run`.
 
-Scheduled runs use the pipeline as it is on the default branch, with `FORGE_TRIGGER=schedule`.
+Scheduled runs use the pipeline as it is on the default branch, with `FRG_TRIGGER=schedule`.
 They are not caught up after downtime (like cron), and forks don't run their parent's schedules.
 
 **Building images.** Jobs normally have no Docker. Start a runner with
-`--docker-socket /var/run/docker.sock` (`FORGE_RUNNER_DOCKER_SOCKET`) to mount the host's Docker
+`--docker-socket /var/run/docker.sock` (`FRG_RUNNER_DOCKER_SOCKET`) to mount the host's Docker
 into its jobs; it gets the label `docker-socket`, so such jobs say `runs-on: docker-socket` and use
 e.g. `image: docker:27-cli` for `docker build` / `docker buildx`. This gives jobs root on that
 machine — only enable it on runners for code you trust. Jobs from fork pull requests never get it.
@@ -269,7 +269,7 @@ A broken pipeline file shows up as an errored run with the parse error.
   repository of that owner inherits (the user, or the org's owners). A repository secret overrides
   an inherited one with the same name. Manage them in the TUI (repo Settings, Orgs › Secrets,
   Account), with `ssh host secret set|list|rm owner/name|owner …`, or the API.
-- **Names** are upper-cased: letters, digits and `_`, not starting with a digit. `CI`, `FORGE_*` and
+- **Names** are upper-cased: letters, digits and `_`, not starting with a digit. `CI`, `FRG_*` and
   `MATRIX_*` are reserved.
 - **Least exposure**: a job receives only the secrets it lists under `secrets:`, as environment
   variables, masked as `***` in logs. Values can be written and deleted, never read back.
@@ -278,8 +278,8 @@ A broken pipeline file shows up as an errored run with the parse error.
 
 ### Mirrors
 
-**Pull mirrors** keep a forge repository as a copy of a remote one: Home › Repositories › `m`
-(or `ssh host mirror create --interval 1h https://github.com/owner/repo.git`). forge fetches every
+**Pull mirrors** keep a repository here as a copy of a remote one: Home › Repositories › `m`
+(or `ssh host mirror create --interval 1h https://github.com/owner/repo.git`). frg fetches every
 interval (10m to 1d), copies branches and tags exactly (deleted ones disappear too) and follows the
 remote's default branch. A pull mirror is read-only; pipelines don't run for mirrored commits
 unless you tick that. To stop mirroring, delete the mirror in Settings: the repository keeps its
@@ -287,11 +287,11 @@ contents and becomes a normal one.
 
 **Push mirrors** copy a repository to remotes after every push (and optionally on an interval):
 Settings › `M`, or `ssh host mirror push acme/api https://github.com/acme/api.git --user me --token -`.
-They push branches and tags and delete remote branches forge doesn't have.
+They push branches and tags and delete remote branches frg doesn't have.
 
 - **https remotes**: give a username and a password or token (GitHub/GitLab/Gitea/Codeberg tokens
   work); it's stored encrypted like CI secrets and sent only to that host.
-- **ssh remotes** (`git@github.com:acme/api.git`): forge creates a deploy key for the mirror; `K`
+- **ssh remotes** (`git@github.com:acme/api.git`): frg creates a deploy key for the mirror; `K`
   (or `mirror key`) shows it. Add it to the remote (with write access for push mirrors), then `y`.
 - Status and errors show in Settings and, for pull mirrors, in the repository header;
   `ssh host mirror list acme/api` and `mirror sync` do the same from scripts.
@@ -315,12 +315,12 @@ name or a pattern (`release/*`) and decides:
 | Deletion | not allowed | deleting the branch (push `:branch` or `d` in Branches) |
 | Admins bypass | off | repository admins aren't bound by the rule |
 
-Pushes over SSH and HTTP are checked before anything is written: forge runs the push with a
-pre-receive hook (the forge binary itself), and a rejected push changes nothing and tells you why:
+Pushes over SSH and HTTP are checked before anything is written: frg runs the push with a
+pre-receive hook (the frg binary itself), and a rejected push changes nothing and tells you why:
 
 ```
-remote: forge: ✗ main is protected: changes must go through a pull request
-remote: forge:   push to another branch and open a pull request: ssh host pr create acme/api <branch>
+remote: frg: ✗ main is protected: changes must go through a pull request
+remote: frg:   push to another branch and open a pull request: ssh host pr create acme/api <branch>
 ```
 
 Merges (TUI `m`, `pr merge`, API) check the approvals and checks; the pull request shows what's
@@ -342,7 +342,7 @@ as do pushes to a fork's own pipelines in the fork.
 
 ## Jujutsu (jj)
 
-forge is a plain git server, so [jj](https://jj-vcs.dev) works with it out of the box. It also
+frg is a plain git server, so [jj](https://jj-vcs.dev) works with it out of the box. It also
 understands how jj works:
 
 ```sh
@@ -398,7 +398,7 @@ and never expire. Tokens can't create tokens.
 
 ## Packages
 
-forge includes a package registry: **container images** (anything that speaks the OCI/Docker
+frg includes a package registry: **container images** (anything that speaks the OCI/Docker
 registry API — docker, podman, buildx, skopeo, crane) and **generic files** (any file, by name and
 version, over plain HTTP). Content is deduplicated in one blob store under `data/packages/`.
 
@@ -422,7 +422,7 @@ curl -LO https://git.example.com/api/packages/acme/generic/api/1.4.0/app.tar.gz
 Browse them in the TUI (Home › Packages, or a repository's Packages tab: `d` delete a tag/file,
 `D` a version, `X` the package) or with `ssh host package list|show|rm`.
 
-**From CI**, every job gets `FORGE_REGISTRY` (host:port) and `FORGE_TOKEN` (valid only while the job
+**From CI**, every job gets `FRG_REGISTRY` (host:port) and `FRG_TOKEN` (valid only while the job
 runs, masked in logs). It can push packages linked to the job's own repository — not to others, and
 not at all in pull requests from forks:
 
@@ -433,11 +433,11 @@ jobs:
     runs-on: [shell, docker-host]      # building images needs a Docker daemon: a shell runner
     steps:
       - |
-        export DOCKER_CONFIG="$FORGE_WORKSPACE/.docker"
-        echo "$FORGE_TOKEN" | docker login "$FORGE_REGISTRY" -u forge-job --password-stdin
-        IMAGE="$FORGE_REGISTRY/$(echo $FORGE_REPO | tr A-Z a-z)"
-        docker build -t "$IMAGE:$FORGE_SHA" . && docker push "$IMAGE:$FORGE_SHA"
-      - curl -fsS -u "forge-job:$FORGE_TOKEN" -T dist/app "$FORGE_SERVER_URL/api/packages/acme/generic/app/$FORGE_TAG/app"
+        export DOCKER_CONFIG="$FRG_WORKSPACE/.docker"
+        echo "$FRG_TOKEN" | docker login "$FRG_REGISTRY" -u frg-job --password-stdin
+        IMAGE="$FRG_REGISTRY/$(echo $FRG_REPO | tr A-Z a-z)"
+        docker build -t "$IMAGE:$FRG_SHA" . && docker push "$IMAGE:$FRG_SHA"
+      - curl -fsS -u "frg-job:$FRG_TOKEN" -T dist/app "$FRG_SERVER_URL/api/packages/acme/generic/app/$FRG_TAG/app"
 ```
 
 **Notes**
@@ -509,7 +509,7 @@ git lfs track "*.psd" "*.mp4"   # writes .gitattributes; commit it
 git add .gitattributes art.psd && git commit -m "add art" && git push
 ```
 
-- **Both remotes work.** Over SSH, forge answers `git-lfs-authenticate` with a short-lived token,
+- **Both remotes work.** Over SSH, frg answers `git-lfs-authenticate` with a short-lived token,
   so your SSH key is all you need. Over HTTPS, the same token you use for git works.
 - **Permissions** follow the repository: readers download, writers upload. Anonymous downloads of
   public repositories follow `anonymous_read`.
@@ -530,7 +530,7 @@ git add .gitattributes art.psd && git commit -m "add art" && git push
 ## Architecture
 
 ```
-                         ┌──────────────────────── forge serve ──────────────────────────┐
+                         ┌──────────────────────── frg serve ──────────────────────────┐
   ssh ── TUI / CLI ─────▶│ sshd ──┐                                                       │
   git (ssh)  ───────────▶│        ├─▶ forge (service layer: permissions, PRs, merges,     │
   git (https) ──────────▶│ web  ──┘     events, push handling) ──▶ store (SQLite)         │
@@ -540,7 +540,7 @@ git add .gitattributes art.psd && git commit -m "add art" && git push
                          └───────────────────▲───────────────────────────────────────────┘
                                              │ HTTP: claim (long-poll), log, heartbeat,
                                              │       finish, artifacts
-                              forge runner × N  (docker/podman or shell executor)
+                              frg runner × N  (docker/podman or shell executor)
 ```
 
 - **Orchestration vs. execution**: the server decides what runs and when (trigger matching,
@@ -554,65 +554,65 @@ git add .gitattributes art.psd && git commit -m "add art" && git push
 - **Permissions**: site admin › owner / org owner › collaborator role (read, write, admin) ›
   org member (write) › public read. Private repositories are invisible to people without access.
 
-Code layout: `cmd/forge` (binary), `internal/{store,gitx,forge,ci,runner,sshd,web,tui,config}`.
+Code layout: `cmd/frg` (binary), `internal/{store,gitx,forge,ci,runner,sshd,web,tui,config}`.
 API reference: [`/api/v1/docs`](internal/web/docs.go).
 
 ## Configuration
 
-`forge config > forge.yaml` prints all options. Everything can also be set through the
+`frg config > frg.yaml` prints all options. Everything can also be set through the
 environment, which overrides the file, so a config file is optional (e.g. in containers):
 
 | Variable | Config key |
 |---|---|
-| `FORGE_CONFIG` | config file path (instead of `-c`) |
-| `FORGE_NAME`, `FORGE_DATA_DIR` | `name`, `data_dir` |
-| `FORGE_THEME` | `theme` — the TUI theme for users who haven't picked one |
-| `FORGE_SSH_LISTEN`, `FORGE_HTTP_LISTEN` | `ssh.listen`, `http.listen` — where the server binds, e.g. `:23231` |
-| `FORGE_SSH_PUBLIC_ADDR`, `FORGE_HTTP_PUBLIC_URL` | `ssh.public_addr`, `http.public_url` — what users see in clone URLs |
-| `FORGE_SSH_IDLE_TIMEOUT` | `ssh.idle_timeout` (seconds) |
-| `FORGE_ALLOW_REGISTRATION`, `FORGE_ANONYMOUS_READ` | `allow_registration`, `anonymous_read` |
-| `FORGE_INITIAL_ADMIN_KEYS`, `FORGE_INITIAL_ADMIN_NAME` | `initial_admin_keys` (one key per line), `initial_admin_name` |
-| `FORGE_SECRET_KEY_FILE`, `FORGE_SECRET_KEY` | `secret_key_file`, or the key itself |
-| `FORGE_PACKAGES_ENABLED` | `packages.enabled` |
-| `FORGE_CI_STALE_SECONDS`, `FORGE_CI_MAX_ARTIFACT_MB` | `ci.stale_seconds`, `ci.max_artifact_mb` |
-| `FORGE_LFS_MAX_OBJECT_MB` | `lfs.max_object_mb` |
-| `FORGE_MIRROR_ALLOW_LOOPBACK` | `mirror.allow_loopback` |
-| `FORGE_LOG_FORMAT`, `FORGE_LOG_LEVEL` | `log.format`, `log.level` |
+| `FRG_CONFIG` | config file path (instead of `-c`) |
+| `FRG_NAME`, `FRG_DATA_DIR` | `name`, `data_dir` |
+| `FRG_THEME` | `theme` — the TUI theme for users who haven't picked one |
+| `FRG_SSH_LISTEN`, `FRG_HTTP_LISTEN` | `ssh.listen`, `http.listen` — where the server binds, e.g. `:23231` |
+| `FRG_SSH_PUBLIC_ADDR`, `FRG_HTTP_PUBLIC_URL` | `ssh.public_addr`, `http.public_url` — what users see in clone URLs |
+| `FRG_SSH_IDLE_TIMEOUT` | `ssh.idle_timeout` (seconds) |
+| `FRG_ALLOW_REGISTRATION`, `FRG_ANONYMOUS_READ` | `allow_registration`, `anonymous_read` |
+| `FRG_INITIAL_ADMIN_KEYS`, `FRG_INITIAL_ADMIN_NAME` | `initial_admin_keys` (one key per line), `initial_admin_name` |
+| `FRG_SECRET_KEY_FILE`, `FRG_SECRET_KEY` | `secret_key_file`, or the key itself |
+| `FRG_PACKAGES_ENABLED` | `packages.enabled` |
+| `FRG_CI_STALE_SECONDS`, `FRG_CI_MAX_ARTIFACT_MB` | `ci.stale_seconds`, `ci.max_artifact_mb` |
+| `FRG_LFS_MAX_OBJECT_MB` | `lfs.max_object_mb` |
+| `FRG_MIRROR_ALLOW_LOOPBACK` | `mirror.allow_loopback` |
+| `FRG_LOG_FORMAT`, `FRG_LOG_LEVEL` | `log.format`, `log.level` |
 
-Invalid values (`FORGE_ANONYMOUS_READ=nope`) stop startup with an error instead of being ignored.
-The runner has its own variables, one per flag: `FORGE_RUNNER_SERVER`, `FORGE_RUNNER_TOKEN`,
-`FORGE_RUNNER_LABELS`, `FORGE_RUNNER_EXECUTOR`, `FORGE_RUNNER_CONCURRENCY`, `FORGE_RUNNER_WORKDIR`,
-`FORGE_RUNNER_DOCKER`, `FORGE_RUNNER_NETWORK` (Docker network for job containers) and
-`FORGE_RUNNER_REGISTRY` (registry host jobs push to, if not the `--server` host).
+Invalid values (`FRG_ANONYMOUS_READ=nope`) stop startup with an error instead of being ignored.
+The runner has its own variables, one per flag: `FRG_RUNNER_SERVER`, `FRG_RUNNER_TOKEN`,
+`FRG_RUNNER_LABELS`, `FRG_RUNNER_EXECUTOR`, `FRG_RUNNER_CONCURRENCY`, `FRG_RUNNER_WORKDIR`,
+`FRG_RUNNER_DOCKER`, `FRG_RUNNER_NETWORK` (Docker network for job containers) and
+`FRG_RUNNER_REGISTRY` (registry host jobs push to, if not the `--server` host).
 
 **Logging** goes to stderr, either human-readable or as JSON lines (for journald, Docker, Loki, …):
 
 ```yaml
 log:
   format: pretty   # or json
-  level: info      # debug, info, warn, error  (-debug / FORGE_DEBUG=1 force debug)
+  level: info      # debug, info, warn, error  (-debug / FRG_DEBUG=1 force debug)
 ```
 
-The runner reads no config file; use `forge runner --log-format json --log-level warn` or the same
-`FORGE_LOG_FORMAT` / `FORGE_LOG_LEVEL` variables. Pretty output is colored only on a terminal. Set `public_addr`/`public_url` to what users and runners can reach.
+The runner reads no config file; use `frg runner --log-format json --log-level warn` or the same
+`FRG_LOG_FORMAT` / `FRG_LOG_LEVEL` variables. Pretty output is colored only on a terminal. Set `public_addr`/`public_url` to what users and runners can reach.
 
 **Private instance.** To allow only known people in, set:
 
 ```yaml
-anonymous_read: false      # FORGE_ANONYMOUS_READ=false
+anonymous_read: false      # FRG_ANONYMOUS_READ=false
 allow_registration: false  # the default
 ```
 
 The SSH server then refuses unregistered keys at login ("Permission denied (publickey)"), and HTTP
 (git, API, registry, packages) requires a token for everything. A fresh install with no users still
 accepts the first key so the admin can register; or create the admin up front with
-`FORGE_INITIAL_ADMIN_KEYS` / `forge admin user create`. Add people with `ssh host user create`.
+`FRG_INITIAL_ADMIN_KEYS` / `frg admin user create`. Add people with `ssh host user create`.
 
 **Renaming.** Users can rename themselves (`ssh host user rename NEW`, Account tab → `R`, or
 `PATCH /api/v1/users/{name}`); site admins can rename anyone and org owners their org. Repositories,
 packages, secrets and permissions move along, but old clone URLs, git remotes and image references
 stop working — there are no redirects. The first admin is called `admin` unless you set
-`initial_admin_name` (`FORGE_INITIAL_ADMIN_NAME`) before the first start.
+`initial_admin_name` (`FRG_INITIAL_ADMIN_NAME`) before the first start.
 
 ### Docker Compose
 
@@ -621,39 +621,56 @@ entirely from `deploy/.env`:
 
 ```sh
 cp deploy/.env.example deploy/.env        # set ports, public addresses, your SSH key
-docker compose -f deploy/docker-compose.yml up -d forge
-docker compose -f deploy/docker-compose.yml exec forge forge admin runner create compose
-# put the token into FORGE_RUNNER_TOKEN in deploy/.env, then
+docker compose -f deploy/docker-compose.yml up -d frg
+docker compose -f deploy/docker-compose.yml exec frg frg admin runner create compose
+# put the token into FRG_RUNNER_TOKEN in deploy/.env, then
 docker compose -f deploy/docker-compose.yml --profile runner up -d
 ```
 
-- `FORGE_SSH_PORT` / `FORGE_HTTP_PORT` are the host ports; inside the container the server always
-  listens on 23231/23232. Keep `FORGE_SSH_PUBLIC_ADDR` / `FORGE_HTTP_PUBLIC_URL` in sync with them
+- `FRG_SSH_PORT` / `FRG_HTTP_PORT` are the host ports; inside the container the server always
+  listens on 23231/23232. Keep `FRG_SSH_PUBLIC_ADDR` / `FRG_HTTP_PUBLIC_URL` in sync with them
   (or with your reverse proxy).
 - The runner starts job containers on the host's Docker daemon through the mounted socket. Jobs
-  join the `forge-ci` network, so they reach the server as `forge:23232` (`FORGE_REGISTRY` is
-  `forge:23232` — plain HTTP, so registry tools need their insecure flag, e.g. `crane --insecure`).
-- Workspaces live in `/var/lib/forge-runner`, mounted at the same path inside the runner, because
+  join the `frg-ci` network, so they reach the server as `frg:23232` (`FRG_REGISTRY` is
+  `frg:23232` — plain HTTP, so registry tools need their insecure flag, e.g. `crane --insecure`).
+- Workspaces live in `/var/lib/frg-runner`, mounted at the same path inside the runner, because
   job containers bind-mount them from the host.
 - Mounting the Docker socket gives the runner root on the host; put it on a separate machine if
-  that matters to you (point `FORGE_RUNNER_SERVER` at the public URL).
+  that matters to you (point `FRG_RUNNER_SERVER` at the public URL).
 - Images run as non-root may not be able to write to the workspace, which belongs to root.
 
 Other deployment examples: [`deploy/`](deploy) (systemd units, Dockerfile). Back up by copying the data
-directory (stop the server, or use `sqlite3 data/forge.db .backup` for a hot copy of the DB).
+directory (stop the server, or use `sqlite3 data/frg.db .backup` for a hot copy of the DB).
+
+### Upgrading from forge
+
+The project used to be called forge. Existing installs keep working without changes (the server logs a
+warning while it still reads `FORGE_*` variables or `forge.yaml`):
+
+- `FORGE_*` variables are read when the matching `FRG_*` one isn't set; `./forge.yaml` is used when
+  there is no `./frg.yaml`, and `<data_dir>/forge.db` when there is no `frg.db`.
+- Repositories still using `.forge.yml` or `.forge/pipelines/*.yml` keep working (each is ignored
+  once the corresponding `.frg.yml` or `.frg/pipelines/` exists). Jobs get every `FRG_*` variable
+  under its old `FORGE_*` name too, and `forge-job` still works as the job's username for git and
+  the registry.
+- The binary, the systemd units and the Docker images are now called `frg`. With Docker Compose
+  the project and volume names changed too (`forge_forge-data` → `frg_frg-data`) and
+  `deploy/docker-compose.yml` reads `FRG_*` from `deploy/.env`; rename `FORGE_*` to `FRG_*` in
+  `deploy/.env` and, to keep your existing volume, add `external: true` and `name: forge_forge-data`
+  under `volumes: frg-data:` in `deploy/docker-compose.yml`.
 
 ## Security notes
 
 - Terminate TLS for the HTTP port with a reverse proxy (Caddy, nginx) in production; tokens travel in headers.
-- CI secrets are encrypted in the database. The key comes from `FORGE_SECRET_KEY`, else
+- CI secrets are encrypted in the database. The key comes from `FRG_SECRET_KEY`, else
   `secret_key_file`, else `data/secret.key` (created on first start). With the default, the key sits
-  next to the database, so encryption only helps against a leaked copy of `forge.db` on its own.
+  next to the database, so encryption only helps against a leaked copy of `frg.db` on its own.
   For real separation keep the key elsewhere and out of data-dir backups:
 
   ```sh
-  openssl rand -base64 32 > /etc/forge/secret.key && chmod 600 /etc/forge/secret.key
-  # forge.yaml: secret_key_file: /etc/forge/secret.key
-  forge admin rekey --old-key-file data/secret.key   # re-encrypt existing secrets under the new key
+  openssl rand -base64 32 > /etc/frg/secret.key && chmod 600 /etc/frg/secret.key
+  # frg.yaml: secret_key_file: /etc/frg/secret.key
+  frg admin rekey --old-key-file data/secret.key   # re-encrypt existing secrets under the new key
   ```
 
   Losing the key means re-entering the secrets. On startup the server encrypts any plaintext
@@ -670,7 +687,7 @@ service containers for jobs, caches between runs, LFS file locking, LFS in mirro
 ## Development
 
 ```sh
-make build    # bin/forge for this machine (server and runner are the same binary)
+make build    # bin/frg for this machine (server and runner are the same binary)
 make dist     # cross-compile into dist/: linux, macOS (amd64/arm64), windows/amd64
 make test     # unit + end-to-end tests (real git, SSH, HTTP and a shell-executor runner)
 make run      # serve with ./data

@@ -9,19 +9,19 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/gitx"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/gitx"
 )
 
-// TestJujutsu drives the real jj CLI (set FORGE_TEST_JJ=/path/to/jj, or have
+// TestJujutsu drives the real jj CLI (set FRG_TEST_JJ=/path/to/jj, or have
 // jj in PATH): change IDs, pull request revisions and interdiffs across jj
 // rewrites (amend, reword, rebase, abandon), and stacked pull requests.
 func TestJujutsu(t *testing.T) {
-	bin := os.Getenv("FORGE_TEST_JJ")
+	bin := os.Getenv("FRG_TEST_JJ")
 	if bin == "" {
 		var err error
 		if bin, err = exec.LookPath("jj"); err != nil {
-			t.Skip("jj not installed (set FORGE_TEST_JJ)")
+			t.Skip("jj not installed (set FRG_TEST_JJ)")
 		}
 	}
 	e := setup(t)
@@ -226,6 +226,6 @@ func TestJujutsu(t *testing.T) {
 	var commits []map[string]any
 	e.api("GET", "/api/v1/repos/admin/jj/commits?ref=main&limit=3", nil, &commits)
 	if len(commits) != 3 || commits[0]["change_id"] != nil || commits[1]["change_id"] == nil {
-		t.Errorf("change IDs in the commit list (the merge commit forge made has none): %v", commits)
+		t.Errorf("change IDs in the commit list (the merge commit frg made has none): %v", commits)
 	}
 }

@@ -1,4 +1,4 @@
-// Package tui is the primary interface of forge: a Bubble Tea application
+// Package tui is the primary interface of frg: a Bubble Tea application
 // served over SSH. Each session gets its own App with the user's identity.
 package tui
 
@@ -12,8 +12,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/store"
 	gossh "golang.org/x/crypto/ssh"
 )
 

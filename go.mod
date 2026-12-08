@@ -1,4 +1,4 @@
-module github.com/cooperspencer/forge
+module github.com/cooperspencer/frg
 
 go 1.26.0
 

@@ -10,9 +10,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/gitx"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/gitx"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // Git LFS API (https://github.com/git-lfs/git-lfs/blob/main/docs/api):
@@ -54,8 +54,8 @@ func (s *Server) lfsAuth(w http.ResponseWriter, r *http.Request, full string) (*
 		case errors.Is(err, store.ErrScope):
 			lfsError(w, http.StatusForbidden, err.Error())
 		case errors.Is(err, errUnauthorized):
-			w.Header().Set("LFS-Authenticate", `Basic realm="forge"`)
-			w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
+			w.Header().Set("LFS-Authenticate", `Basic realm="frg"`)
+			w.Header().Set("WWW-Authenticate", `Basic realm="frg"`)
 			lfsError(w, http.StatusUnauthorized, "authentication required")
 		default:
 			lfsError(w, http.StatusNotFound, "repository not found")
@@ -110,8 +110,8 @@ func (s *Server) lfsAuth(w http.ResponseWriter, r *http.Request, full string) (*
 // clients (so git-lfs asks for credentials), 403 otherwise.
 func lfsDenyWrite(w http.ResponseWriter, r *http.Request) {
 	if r.Header.Get("Authorization") == "" {
-		w.Header().Set("LFS-Authenticate", `Basic realm="forge"`)
-		w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
+		w.Header().Set("LFS-Authenticate", `Basic realm="frg"`)
+		w.Header().Set("WWW-Authenticate", `Basic realm="frg"`)
 		lfsError(w, http.StatusUnauthorized, "authentication required")
 		return
 	}

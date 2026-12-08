@@ -14,8 +14,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/gitx"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/gitx"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // Git LFS storage. Object bytes are stored once under <data>/lfs/objects by

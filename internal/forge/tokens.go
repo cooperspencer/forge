@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // TokenSpec is an access token to create.

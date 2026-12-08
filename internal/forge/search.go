@@ -15,8 +15,8 @@ import (
 	"unicode"
 	"unicode/utf8"
 
-	"github.com/cooperspencer/forge/internal/gitx"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/gitx"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // Code search runs `git grep` on the default branch of each repository the

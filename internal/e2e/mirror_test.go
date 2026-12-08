@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/sshd"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/sshd"
+	"github.com/cooperspencer/frg/internal/store"
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -40,7 +40,7 @@ func TestMirrors(t *testing.T) {
 		git(t, work, "commit", "-q", "-m", msg)
 	}
 	git(t, work, "init", "-q", "-b", "trunk")
-	os.WriteFile(filepath.Join(work, ".forge.yml"), []byte("name: ci\non: {push: {}}\njobs:\n  t: {image: alpine, steps: [\"true\"]}\n"), 0o644)
+	os.WriteFile(filepath.Join(work, ".frg.yml"), []byte("name: ci\non: {push: {}}\njobs:\n  t: {image: alpine, steps: [\"true\"]}\n"), 0o644)
 	commit("one")
 	git(t, work, "tag", "v1")
 	e.pushAs(t, work, "admin", e.token, "admin/upstream", "trunk")
@@ -175,7 +175,7 @@ func TestMirrors(t *testing.T) {
 	f.Cfg.Mirror.AllowLoopback = false
 	f.Cfg.Mirror.AllowPrivate = false
 	for _, bad := range []string{
-		"file:///etc", "/var/lib/forge/repos/x.git", "ext::sh -c touch% /tmp/pwned", "-upload-pack=evil",
+		"file:///etc", "/var/lib/frg/repos/x.git", "ext::sh -c touch% /tmp/pwned", "-upload-pack=evil",
 		"http://127.0.0.1/x.git", "https://localhost/x.git", "http://169.254.169.254/latest",
 		"http://10.0.0.1/x.git", "http://172.16.0.1/x.git", "http://192.168.1.1/x.git",
 		"http://100.64.0.1/x.git", "http://0.0.0.1/x.git",

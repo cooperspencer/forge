@@ -7,10 +7,10 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cooperspencer/forge/internal/config"
-	"github.com/cooperspencer/forge/internal/gitx"
-	"github.com/cooperspencer/forge/internal/protect"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/config"
+	"github.com/cooperspencer/frg/internal/gitx"
+	"github.com/cooperspencer/frg/internal/protect"
+	"github.com/cooperspencer/frg/internal/store"
 	"github.com/rs/zerolog"
 )
 

@@ -26,7 +26,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/ci"
+	"github.com/cooperspencer/frg/internal/ci"
 	"github.com/rs/zerolog"
 )
 
@@ -38,7 +38,7 @@ type Config struct {
 	WorkDir     string
 	Executor    string // docker | shell
 	Docker      string // docker binary (docker or podman)
-	// Registry overrides FORGE_REGISTRY for jobs (host[:port]) when the
+	// Registry overrides FRG_REGISTRY for jobs (host[:port]) when the
 	// --server address is not how job containers' Docker daemon reaches the
 	// registry, e.g. a compose service name.
 	Registry string
@@ -83,7 +83,7 @@ func New(cfg Config, log zerolog.Logger) (*Runner, error) {
 		}
 	}
 	if cfg.WorkDir == "" {
-		cfg.WorkDir = filepath.Join(os.TempDir(), "forge-runner")
+		cfg.WorkDir = filepath.Join(os.TempDir(), "frg-runner")
 	}
 	// The executor, OS and architecture are always labels; --labels adds to them.
 	seen := map[string]bool{}
@@ -350,7 +350,7 @@ func (r *Runner) execute(parent context.Context, p *ci.JobPayload) {
 	log.Info().Msg("job started")
 	// The job token lets steps use the forge as the job (clone, push packages
 	// of this repository); mask it like a secret.
-	masked := map[string]string{"FORGE_TOKEN": p.CloneToken}
+	masked := map[string]string{"FRG_TOKEN": p.CloneToken}
 	for k, v := range p.Secrets {
 		masked[k] = v
 	}
@@ -406,22 +406,22 @@ func (r *Runner) execute(parent context.Context, p *ci.JobPayload) {
 	switch {
 	case cancelled:
 		status = "cancelled"
-		out.Printf("\n%s[forge] job cancelled%s\n", cRed, cReset)
+		out.Printf("\n%s[frg] job cancelled%s\n", cRed, cReset)
 	case lost:
 		status = "error"
 	case errors.Is(ctx.Err(), context.DeadlineExceeded):
 		status = "failure"
-		out.Printf("\n%s[forge] job exceeded its timeout of %s%s\n", cRed, timeout, cReset)
+		out.Printf("\n%s[frg] job exceeded its timeout of %s%s\n", cRed, timeout, cReset)
 	case parent.Err() != nil:
 		status = "error"
-		out.Printf("\n%s[forge] runner shut down while the job was running%s\n", cRed, cReset)
+		out.Printf("\n%s[frg] runner shut down while the job was running%s\n", cRed, cReset)
 	}
 	flagMu.Unlock()
 	color := cGreen
 	if status != "success" {
 		color = cRed
 	}
-	out.Printf("\n%s%s[forge] job finished: %s%s\n", cBold, color, status, cReset)
+	out.Printf("\n%s%s[frg] job finished: %s%s\n", cBold, color, status, cReset)
 	out.Close()
 
 	fctx, fc := context.WithTimeout(context.Background(), 30*time.Second)
@@ -436,7 +436,7 @@ func (r *Runner) execute(parent context.Context, p *ci.JobPayload) {
 func (r *Runner) runJob(ctx context.Context, p *ci.JobPayload, out *logShipper) (status string, exit int) {
 	ws, err := os.MkdirTemp(r.cfg.WorkDir, fmt.Sprintf("job-%d-", p.JobID))
 	if err != nil {
-		out.Printf("%s[forge] cannot create workspace: %v%s\n", cRed, err, cReset)
+		out.Printf("%s[frg] cannot create workspace: %v%s\n", cRed, err, cReset)
 		return "error", -1
 	}
 	if r.cfg.Executor != "shell" {
@@ -447,7 +447,7 @@ func (r *Runner) runJob(ctx context.Context, p *ci.JobPayload, out *logShipper) 
 
 	out.Printf("%s%s▸ checkout%s %s%s @ %s%s\n", cBold, cCyan, cReset, cDim, p.Repo, short(p.SHA), cReset)
 	if err := r.checkout(ctx, p, ws, out); err != nil {
-		out.Printf("%s[forge] checkout failed: %v%s\n", cRed, err, cReset)
+		out.Printf("%s[frg] checkout failed: %v%s\n", cRed, err, cReset)
 		return "error", -1
 	}
 
@@ -457,25 +457,27 @@ func (r *Runner) runJob(ctx context.Context, p *ci.JobPayload, out *logShipper) 
 	}
 	for k, v := range p.Spec.Env {
 		if err := ci.ValidEnvName(k); err != nil || strings.IndexByte(v, 0) >= 0 {
-			out.Printf("%s[forge] invalid job environment variable %q%s\n", cRed, k, cReset)
+			out.Printf("%s[frg] invalid job environment variable %q%s\n", cRed, k, cReset)
 			return "error", -1
 		}
 		env[k] = v
 	}
 	for k, v := range p.Secrets {
 		if err := ci.ValidEnvName(k); err != nil || strings.IndexByte(v, 0) >= 0 {
-			out.Printf("%s[forge] invalid secret environment variable %q%s\n", cRed, k, cReset)
+			out.Printf("%s[frg] invalid secret environment variable %q%s\n", cRed, k, cReset)
 			return "error", -1
 		}
 		env[k] = v
 	}
-	env["FORGE_TOKEN"] = p.CloneToken
-	if env["FORGE_REGISTRY"] != "" && r.registryHost() != "" {
-		env["FORGE_REGISTRY"] = r.registryHost()
+	env["FRG_TOKEN"], env["FORGE_TOKEN"] = p.CloneToken, p.CloneToken
+	for _, k := range []string{"FRG_REGISTRY", "FORGE_REGISTRY"} {
+		if env[k] != "" && r.registryHost() != "" {
+			env[k] = r.registryHost()
+		}
 	}
 
 	if r.cfg.Executor != "shell" && !ci.ValidImage(p.Spec.Image) {
-		out.Printf("%s[forge] invalid image %q%s\n", cRed, p.Spec.Image, cReset)
+		out.Printf("%s[frg] invalid image %q%s\n", cRed, p.Spec.Image, cReset)
 		return "error", -1
 	}
 	var ex executor
@@ -485,7 +487,7 @@ func (r *Runner) runJob(ctx context.Context, p *ci.JobPayload, out *logShipper) 
 	default:
 		d := &dockerExecutor{
 			bin:       r.cfg.Docker,
-			name:      fmt.Sprintf("forge-job-%d-%d", p.JobID, time.Now().Unix()),
+			name:      fmt.Sprintf("frg-job-%d-%d", p.JobID, time.Now().Unix()),
 			image:     p.Spec.Image,
 			ws:        ws,
 			env:       env,
@@ -496,17 +498,17 @@ func (r *Runner) runJob(ctx context.Context, p *ci.JobPayload, out *logShipper) 
 		}
 		if r.cfg.DockerSocket != "" {
 			if p.Spec.Fork {
-				out.Printf("%s[forge] pull request from a fork: the Docker socket is not available%s\n", cDim, cReset)
+				out.Printf("%s[frg] pull request from a fork: the Docker socket is not available%s\n", cDim, cReset)
 			} else {
 				d.socket = r.cfg.DockerSocket
-				out.Printf("%s[forge] the host's Docker daemon is available at /var/run/docker.sock%s\n", cDim, cReset)
+				out.Printf("%s[frg] the host's Docker daemon is available at /var/run/docker.sock%s\n", cDim, cReset)
 			}
 		}
 		ex = d
 	}
 	out.Printf("%s%s▸ prepare%s %s%s executor, image %s%s\n", cBold, cCyan, cReset, cDim, r.cfg.Executor, p.Spec.Image, cReset)
 	if err := ex.Start(ctx, out); err != nil {
-		out.Printf("%s[forge] could not start environment: %v%s\n", cRed, err, cReset)
+		out.Printf("%s[frg] could not start environment: %v%s\n", cRed, err, cReset)
 		ex.Stop()
 		return "error", -1
 	}
@@ -526,7 +528,7 @@ func (r *Runner) runJob(ctx context.Context, p *ci.JobPayload, out *logShipper) 
 		code, err := ex.Exec(ctx, step.Run, out)
 		took := time.Since(start).Round(100 * time.Millisecond)
 		if err != nil && ctx.Err() == nil {
-			out.Printf("%s[forge] step error: %v%s\n", cRed, err, cReset)
+			out.Printf("%s[frg] step error: %v%s\n", cRed, err, cReset)
 			status, exit = "error", -1
 			break
 		}
@@ -561,7 +563,7 @@ func short(s string) string {
 // checkout: auth is passed via URL-scoped GIT_CONFIG_* variables (never on the
 // command line and never sent to third-party submodule hosts), protocols are
 // restricted to http/https, host credential helpers and hooks are disabled,
-// and FORGE_RUNNER_* secrets are stripped.
+// and FRG_RUNNER_* secrets are stripped.
 func checkoutGitEnv(cloneURL, auth string) []string {
 	env := append(hostEnv(),
 		"GIT_TERMINAL_PROMPT=0",
@@ -627,7 +629,7 @@ func (r *Runner) checkout(ctx context.Context, p *ci.JobPayload, ws string, out 
 	}
 	if p.LFS || usesLFS(ws) {
 		if _, err := exec.LookPath("git-lfs"); err != nil {
-			fmt.Fprintf(out, "%s[forge] this repository uses Git LFS, but git-lfs is not installed on the runner: LFS files stay pointer files%s\n", cYellow, cReset)
+			fmt.Fprintf(out, "%s[frg] this repository uses Git LFS, but git-lfs is not installed on the runner: LFS files stay pointer files%s\n", cYellow, cReset)
 		} else if err := git("lfs", "pull"); err != nil {
 			return fmt.Errorf("fetching Git LFS files: %w", err)
 		} else {

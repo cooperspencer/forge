@@ -8,8 +8,8 @@ import (
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // searchPane is code search: a query box above the matches. scope nil

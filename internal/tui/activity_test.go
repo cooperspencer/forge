@@ -7,8 +7,8 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/cooperspencer/forge/internal/heatmap"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/heatmap"
+	"github.com/cooperspencer/frg/internal/store"
 	"github.com/muesli/termenv"
 )
 

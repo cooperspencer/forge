@@ -5,7 +5,7 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // sessionTheme is the theme a session starts with: the user's pick, else
@@ -153,7 +153,7 @@ func (p *ThemePage) View() string {
 	return head + "\n\n" + p.list.View() + "\n" + st.Faint.Render(strings.Repeat("─", p.w)) + "\n" + p.sample()
 }
 
-// sample shows the current theme on the things forge draws most.
+// sample shows the current theme on the things frg draws most.
 func (p *ThemePage) sample() string {
 	st := p.ctx.St
 	code := st.HighlightLang("go", "// Greet says hello.\nfunc Greet(name string) string {\n\treturn fmt.Sprintf(\"hello %s, #%d\", name, 42)\n}")

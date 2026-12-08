@@ -8,7 +8,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // RunPage shows a pipeline run: jobs on the left, the selected job's live
@@ -44,7 +44,9 @@ func NewRunPage(ctx *Ctx, r *store.Repo, run *store.Run) *RunPage {
 	return p
 }
 
-func (p *RunPage) Title() string { return fmt.Sprintf("%s #%d", SanitizeLine(p.run.Pipeline), p.run.Number) }
+func (p *RunPage) Title() string {
+	return fmt.Sprintf("%s #%d", SanitizeLine(p.run.Pipeline), p.run.Number)
+}
 
 func (p *RunPage) Keys() []Key {
 	if p.run.Status == store.StatusApproval {

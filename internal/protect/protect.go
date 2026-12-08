@@ -1,7 +1,7 @@
 // Package protect holds branch protection rules and their evaluation. It is
 // shared by the server (merges, branch deletion) and by the pre-receive hook
-// that forge installs for repositories with rules (pushes): the hook is the
-// forge binary itself, run by git with the rules in its environment.
+// that frg installs for repositories with rules (pushes): the hook is the
+// frg binary itself, run by git with the rules in its environment.
 package protect
 
 import (
@@ -187,9 +187,9 @@ func CheckPush(rules []Rule, access string, u Update, isAncestor func(old, new s
 
 // Hook environment, set by the server when it runs git receive-pack.
 const (
-	EnvRules  = "FORGE_PROTECT_RULES"
-	EnvAccess = "FORGE_PROTECT_ACCESS"
-	EnvHint   = "FORGE_PROTECT_HINT" // how to open a pull request instead
+	EnvRules  = "FRG_PROTECT_RULES"
+	EnvAccess = "FRG_PROTECT_ACCESS"
+	EnvHint   = "FRG_PROTECT_HINT" // how to open a pull request instead
 )
 
 // HookEnv is the environment that makes the pre-receive hook enforce rules.
@@ -198,12 +198,12 @@ func HookEnv(rules []Rule, access, hint string) []string {
 	return []string{EnvRules + "=" + string(b), EnvAccess + "=" + access, EnvHint + "=" + hint}
 }
 
-// HookScript is the pre-receive hook: it runs the forge binary at exe.
+// HookScript is the pre-receive hook: it runs the frg binary at exe.
 func HookScript(exe string) string {
-	return "#!/bin/sh\n# installed by forge: enforces branch protection\nexec '" + strings.ReplaceAll(exe, "'", `'\''`) + "' hook pre-receive\n"
+	return "#!/bin/sh\n# installed by frg: enforces branch protection\nexec '" + strings.ReplaceAll(exe, "'", `'\''`) + "' hook pre-receive\n"
 }
 
-// RunHook is `forge hook pre-receive`: it reads "<old> <new> <ref>" lines and
+// RunHook is `frg hook pre-receive`: it reads "<old> <new> <ref>" lines and
 // rejects the whole push if any change breaks a rule. Git runs it inside the
 // repository with the pushed objects visible (quarantine environment).
 func RunHook(stdin io.Reader, stderr io.Writer) int {
@@ -213,7 +213,7 @@ func RunHook(stdin io.Reader, stderr io.Writer) int {
 	}
 	var rules []Rule
 	if err := json.Unmarshal([]byte(raw), &rules); err != nil {
-		fmt.Fprintf(stderr, "forge: invalid branch protection rules: %v\n", err)
+		fmt.Fprintf(stderr, "frg: invalid branch protection rules: %v\n", err)
 		return 1
 	}
 	access := os.Getenv(EnvAccess)
@@ -236,10 +236,10 @@ func RunHook(stdin io.Reader, stderr io.Writer) int {
 	}
 	fmt.Fprintln(stderr, "")
 	for _, p := range problems {
-		fmt.Fprintf(stderr, "forge: ✗ %s\n", p)
+		fmt.Fprintf(stderr, "frg: ✗ %s\n", p)
 	}
 	if h := os.Getenv(EnvHint); h != "" {
-		fmt.Fprintf(stderr, "forge:   push to another branch and open a pull request: %s\n", h)
+		fmt.Fprintf(stderr, "frg:   push to another branch and open a pull request: %s\n", h)
 	}
 	fmt.Fprintln(stderr, "")
 	return 1

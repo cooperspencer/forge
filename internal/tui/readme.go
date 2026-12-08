@@ -4,7 +4,7 @@ import (
 	"path"
 	"strings"
 
-	"github.com/cooperspencer/forge/internal/gitx"
+	"github.com/cooperspencer/frg/internal/gitx"
 )
 
 // readmeCache holds a directory's README and its rendering for one width.

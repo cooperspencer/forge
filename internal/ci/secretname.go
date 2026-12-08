@@ -7,7 +7,7 @@ import (
 
 // NormalizeSecretName upper-cases a secret name and checks it is usable as an
 // environment variable: [A-Z_][A-Z0-9_]*, at most 100 characters, and not in
-// the namespace forge sets itself (FORGE_*, CI).
+// the namespace frg sets itself (FRG_*, FORGE_*, CI).
 func NormalizeSecretName(name string) (string, error) {
 	n := strings.ToUpper(strings.TrimSpace(name))
 	if n == "" {
@@ -22,8 +22,8 @@ func NormalizeSecretName(name string) (string, error) {
 			return "", fmt.Errorf("invalid secret name %q: use letters, digits and _, not starting with a digit", name)
 		}
 	}
-	if n == "CI" || strings.HasPrefix(n, "FORGE_") || strings.HasPrefix(n, "MATRIX_") {
-		return "", fmt.Errorf("secret name %q is reserved (CI, FORGE_*, MATRIX_*)", name)
+	if n == "CI" || strings.HasPrefix(n, "FRG_") || strings.HasPrefix(n, "FORGE_") || strings.HasPrefix(n, "MATRIX_") {
+		return "", fmt.Errorf("secret name %q is reserved (CI, FRG_*, FORGE_*, MATRIX_*)", name)
 	}
 	return n, nil
 }

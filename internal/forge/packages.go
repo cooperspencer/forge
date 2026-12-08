@@ -16,7 +16,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // Package registry

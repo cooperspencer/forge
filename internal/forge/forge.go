@@ -19,11 +19,11 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/ci"
-	"github.com/cooperspencer/forge/internal/config"
-	"github.com/cooperspencer/forge/internal/gitx"
-	"github.com/cooperspencer/forge/internal/secretbox"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/ci"
+	"github.com/cooperspencer/frg/internal/config"
+	"github.com/cooperspencer/frg/internal/gitx"
+	"github.com/cooperspencer/frg/internal/secretbox"
+	"github.com/cooperspencer/frg/internal/store"
 	"github.com/rs/zerolog"
 	gossh "golang.org/x/crypto/ssh"
 )
@@ -41,17 +41,17 @@ type Forge struct {
 	Broker *ci.Broker
 	Log    zerolog.Logger
 
-	secret   []byte         // HMAC key for job-scoped clone tokens
-	box      *secretbox.Box // encrypts CI secrets at rest
+	secret      []byte                 // HMAC key for job-scoped clone tokens
+	box         *secretbox.Box         // encrypts CI secrets at rest
 	pkgMu       sync.RWMutex           // package GC (exclusive) vs. content being added (shared)
 	uploadMu    sync.Mutex             // guards uploadLocks
 	uploadLocks map[string]*uploadLock // per-upload UUID serialization
-	sched    scheduleCache  // scheduled pipelines
-	renameMu sync.Mutex     // user renames move repository directories
-	lfsMu    sync.Mutex     // LFS uploads vs. LFS garbage collection
-	mirrors    mirrorRunner // mirror sync scheduling
-	searchOnce sync.Once
-	searchSem  chan struct{} // global concurrency cap for git grep
+	sched       scheduleCache          // scheduled pipelines
+	renameMu    sync.Mutex             // user renames move repository directories
+	lfsMu       sync.Mutex             // LFS uploads vs. LFS garbage collection
+	mirrors     mirrorRunner           // mirror sync scheduling
+	searchOnce  sync.Once
+	searchSem   chan struct{} // global concurrency cap for git grep
 }
 
 func New(cfg *config.Config, log zerolog.Logger) (*Forge, error) {
@@ -64,7 +64,7 @@ func New(cfg *config.Config, log zerolog.Logger) (*Forge, error) {
 		log.Warn().Str("path", cfg.DataDir).Str("mode", fi.Mode().Perm().String()).
 			Msg("data directory is accessible to other local users (private repositories, database); run chmod 700 on it")
 	}
-	st, err := store.Open(cfg.Path("forge.db"))
+	st, err := store.Open(dbPath(cfg))
 	if err != nil {
 		return nil, err
 	}
@@ -1133,3 +1133,17 @@ func (f *Forge) VerifyJobToken(tok string) (int64, int, bool) {
 func (f *Forge) ArtifactDir(jobID int64) string {
 	return filepath.Join(f.Cfg.Path("artifacts"), strconv.FormatInt(jobID, 10))
 }
+
+// dbPath is <data_dir>/frg.db, or forge.db in data directories created before
+// the rename to frg.
+func dbPath(cfg *config.Config) string {
+	p := cfg.Path("frg.db")
+	if _, err := os.Stat(p); os.IsNotExist(err) {
+		if old := cfg.Path("forge.db"); fileExists(old) {
+			return old
+		}
+	}
+	return p
+}
+
+func fileExists(p string) bool { _, err := os.Stat(p); return err == nil }

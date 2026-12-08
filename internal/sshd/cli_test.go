@@ -25,3 +25,25 @@ func TestShortHelpers(t *testing.T) {
 		t.Errorf("shortDigest without prefix = %q", got)
 	}
 }
+
+func TestEnvDarkBackground(t *testing.T) {
+	cases := []struct {
+		name string
+		env  sshEnviron
+		want bool
+	}{
+		{"default", nil, true},
+		{"frg light", sshEnviron{"FRG_THEME=light"}, false},
+		{"legacy light", sshEnviron{"FORGE_THEME=light"}, false},
+		{"both light", sshEnviron{"FRG_THEME=light", "FORGE_THEME=light"}, false},
+		{"frg light beats legacy dark", sshEnviron{"FORGE_THEME=dark", "FRG_THEME=light"}, false},
+		{"frg dark beats legacy light", sshEnviron{"FORGE_THEME=light", "FRG_THEME=dark"}, true},
+		{"frg dark beats colorfgbg", sshEnviron{"COLORFGBG=0;15", "FRG_THEME=dark"}, true},
+		{"colorfgbg light", sshEnviron{"COLORFGBG=0;15"}, false},
+	}
+	for _, tc := range cases {
+		if got := envDarkBackground(tc.env); got != tc.want {
+			t.Errorf("%s: envDarkBackground(%v) = %v, want %v", tc.name, tc.env, got, tc.want)
+		}
+	}
+}

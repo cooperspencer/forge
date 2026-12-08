@@ -9,7 +9,7 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/store"
 	gossh "golang.org/x/crypto/ssh"
 )
 

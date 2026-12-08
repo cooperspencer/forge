@@ -9,9 +9,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/sshd"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/sshd"
+	"github.com/cooperspencer/frg/internal/store"
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -123,7 +123,7 @@ func TestWiki(t *testing.T) {
 		t.Errorf("cloned wiki: %v", files)
 	}
 	os.WriteFile(filepath.Join(dir, "From-Git.md"), []byte("written locally"), 0o644)
-	os.WriteFile(filepath.Join(dir, ".forge.yml"), []byte("name: x\non: {push: {}}\njobs:\n  a: {image: alpine, steps: [true]}\n"), 0o644)
+	os.WriteFile(filepath.Join(dir, ".frg.yml"), []byte("name: x\non: {push: {}}\njobs:\n  a: {image: alpine, steps: [true]}\n"), 0o644)
 	git(t, dir, "add", ".")
 	git(t, dir, "-c", "user.name=T", "-c", "user.email=t@x", "commit", "-q", "-m", "from git")
 	git(t, dir, "push", "-q", "origin", "main")

@@ -4,7 +4,7 @@ import (
 	"context"
 	"strings"
 
-	"github.com/cooperspencer/forge/internal/protect"
+	"github.com/cooperspencer/frg/internal/protect"
 )
 
 // Protections returns a repository's branch protection rules.

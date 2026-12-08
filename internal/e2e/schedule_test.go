@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // TestScheduledPipelines: scheduled pipelines run on the default branch at
@@ -38,7 +38,7 @@ func TestScheduledPipelines(t *testing.T) {
 		os.MkdirAll(filepath.Dir(filepath.Join(work, name)), 0o755)
 		os.WriteFile(filepath.Join(work, name), []byte(body), 0o644)
 	}
-	write(".forge/pipelines/nightly.yml", `name: nightly
+	write(".frg/pipelines/nightly.yml", `name: nightly
 on:
   schedule:
     - cron: "0 18 * * *"
@@ -47,10 +47,10 @@ jobs:
   build:
     image: alpine:3
     secrets: [TOKEN]
-    steps: ["echo trigger=$FORGE_TRIGGER branch=$FORGE_BRANCH token=$TOKEN"]
+    steps: ["echo trigger=$FRG_TRIGGER branch=$FRG_BRANCH token=$TOKEN"]
 `)
 	// runs on push, never on a schedule
-	write(".forge/pipelines/ci.yml", "name: ci\non: {push: {branches: [main]}}\njobs:\n  t: {image: alpine:3, steps: [true]}\n")
+	write(".frg/pipelines/ci.yml", "name: ci\non: {push: {branches: [main]}}\njobs:\n  t: {image: alpine:3, steps: [true]}\n")
 	git(t, work, "add", ".")
 	git(t, work, "commit", "-q", "-m", "init")
 	e.pushAs(t, work, "admin", e.token, "admin/nightly", "main")
@@ -91,7 +91,7 @@ jobs:
 	e.waitRun("admin/nightly", 3, store.StatusSuccess)
 
 	// A new commit changes the schedule.
-	write(".forge/pipelines/nightly.yml", strings.Replace(mustRead(t, filepath.Join(work, ".forge/pipelines/nightly.yml")), `"0 18 * * *"`, `"30 6 * * *"`, 1))
+	write(".frg/pipelines/nightly.yml", strings.Replace(mustRead(t, filepath.Join(work, ".frg/pipelines/nightly.yml")), `"0 18 * * *"`, `"30 6 * * *"`, 1))
 	git(t, work, "commit", "-q", "-am", "later")
 	e.pushAs(t, work, "admin", e.token, "admin/nightly", "main")
 	e.waitRun("admin/nightly", 4, store.StatusSuccess) // push run

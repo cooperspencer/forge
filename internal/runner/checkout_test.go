@@ -12,13 +12,13 @@ import (
 )
 
 func TestCheckoutGitEnvScopesAuthAndRestrictsProtocols(t *testing.T) {
-	t.Setenv("FORGE_RUNNER_TOKEN", "fgr_secret_runner_token")
+	t.Setenv("FRG_RUNNER_TOKEN", "fgr_secret_runner_token")
 	const cloneURL = "http://forge.test:23232/alice/app.git"
 	env := checkoutGitEnv(cloneURL, "dGVzdDp0b2tlbg==")
 
 	joined := strings.Join(env, "\n")
 	if strings.Contains(joined, "fgr_secret_runner_token") {
-		t.Error("checkoutGitEnv leaked FORGE_RUNNER_TOKEN")
+		t.Error("checkoutGitEnv leaked FRG_RUNNER_TOKEN")
 	}
 	if strings.Contains(joined, "=http.extraHeader\n") {
 		t.Error("checkoutGitEnv must not set unscoped http.extraHeader")

@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cooperspencer/forge/internal/sshd"
+	"github.com/cooperspencer/frg/internal/sshd"
 )
 
 // TestActivityGraph: a user's contributions, counted only in repositories

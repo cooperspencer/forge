@@ -3,8 +3,8 @@ package web
 import (
 	"net/http"
 
-	"github.com/cooperspencer/forge/internal/protect"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/protect"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 func (s *Server) listProtections(w http.ResponseWriter, r *http.Request, u *store.User) error {

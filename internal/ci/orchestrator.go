@@ -7,8 +7,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/gitx"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/gitx"
+	"github.com/cooperspencer/frg/internal/store"
 	"github.com/rs/zerolog"
 )
 
@@ -47,14 +47,23 @@ func LoadPipelines(ctx context.Context, g *gitx.Repo, sha string) (map[string]*P
 	pipes := map[string]*Pipeline{}
 	errs := map[string]error{}
 	var files []string
-	if _, _, err := g.Blob(ctx, sha, RootFile, 1); err == nil {
-		files = append(files, RootFile)
+	for _, root := range []string{RootFile, LegacyRootFile} {
+		if _, _, err := g.Blob(ctx, sha, root, 1); err == nil {
+			files = append(files, root)
+			break
+		}
 	}
-	if list, err := g.ListFiles(ctx, sha, PipelineDir); err == nil {
-		for _, f := range list {
-			if IsPipelineFile(f) {
-				files = append(files, f)
+	for _, dir := range []string{PipelineDir, LegacyPipelineDir} {
+		n := len(files)
+		if list, err := g.ListFiles(ctx, sha, dir); err == nil {
+			for _, f := range list {
+				if IsPipelineFile(f) {
+					files = append(files, f)
+				}
 			}
+		}
+		if len(files) > n {
+			break
 		}
 	}
 	if len(files) > MaxPipelineFiles {
@@ -81,7 +90,7 @@ func pipelineName(file string, p *Pipeline) string {
 	if p != nil && p.Name != "" {
 		return p.Name
 	}
-	if file == RootFile {
+	if file == RootFile || file == LegacyRootFile {
 		return "default"
 	}
 	base := file[strings.LastIndex(file, "/")+1:]
@@ -342,7 +351,7 @@ func (o *Orchestrator) Reap(ctx context.Context) {
 		return
 	}
 	for _, j := range jobs {
-		o.Logs.Append(j.ID, []byte(fmt.Sprintf("\n\x1b[31m[forge] runner %q stopped responding; job marked as error\x1b[0m\n", j.Runner)))
+		o.Logs.Append(j.ID, []byte(fmt.Sprintf("\n\x1b[31m[frg] runner %q stopped responding; job marked as error\x1b[0m\n", j.Runner)))
 		o.JobFinished(ctx, j.ID, store.StatusError, -1)
 	}
 	// Sweep runs whose jobs were cancelled while blocked etc.

@@ -6,9 +6,9 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/protect"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/protect"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 var forgeForbidden = forge.ErrForbidden
@@ -317,7 +317,7 @@ func mirrorForm(ctx *Ctx, r *store.Repo, m *store.Mirror) Page {
 	}
 	fields := []*Field{
 		{Label: "Remote URL", Value: url, Placeholder: "https://github.com/owner/repo.git or git@github.com:owner/repo.git",
-			Hint: "pushes branches and tags, and deletes remote branches forge doesn't have"},
+			Hint: "pushes branches and tags, and deletes remote branches frg doesn't have"},
 		{Label: "Username", Value: user, Placeholder: "https remotes"},
 		{Label: "Password or token", Secret: true, Placeholder: "https remotes; leave empty to keep the current one"},
 		{Label: "Sync every", Options: choices, Value: iv, Hint: hint},

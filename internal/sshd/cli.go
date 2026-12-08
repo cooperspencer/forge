@@ -11,15 +11,15 @@ import (
 	"time"
 
 	"github.com/alecthomas/kong"
-	"github.com/cooperspencer/forge/internal/ci"
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/gitx"
-	"github.com/cooperspencer/forge/internal/store"
-	"github.com/cooperspencer/forge/internal/tui"
+	"github.com/cooperspencer/frg/internal/ci"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/gitx"
+	"github.com/cooperspencer/frg/internal/store"
+	"github.com/cooperspencer/frg/internal/tui"
 	gossh "golang.org/x/crypto/ssh"
 )
 
-// CLI implements `ssh forge <command>`: a scriptable interface to everything
+// CLI implements `ssh host <command>`: a scriptable interface to everything
 // the TUI can do. Output is plain text suitable for pipes. Commands are
 // parsed by kong; each one is a struct below (and in cli_*.go) with a Run
 // method.
@@ -257,7 +257,7 @@ func (whoamiCmd) Run(c *CLI) error {
 type versionCmd struct{}
 
 func (versionCmd) Run(c *CLI) error {
-	fmt.Fprintln(c.Out, "forge", Version)
+	fmt.Fprintln(c.Out, "frg", Version)
 	return nil
 }
 

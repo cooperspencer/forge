@@ -39,7 +39,7 @@ func (r *Repo) WriteFiles(ctx context.Context, branch string, files map[string][
 	if expect != "" && old != expect {
 		return "", ErrStale
 	}
-	dir, err := os.MkdirTemp("", "forge-index-")
+	dir, err := os.MkdirTemp("", "frg-index-")
 	if err != nil {
 		return "", err
 	}

@@ -34,7 +34,7 @@ jobs:
         id: server
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/forge
+          images: ghcr.io/${{ github.repository_owner }}/frg
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
@@ -44,14 +44,14 @@ jobs:
         id: runner
         uses: docker/metadata-action@v5
         with:
-          images: ghcr.io/${{ github.repository_owner }}/forge-runner
+          images: ghcr.io/${{ github.repository_owner }}/frg-runner
           tags: |
             type=raw,value=latest,enable={{is_default_branch}}
             type=semver,pattern={{version}}
             type=semver,pattern={{major}}.{{minor}}
 
-      # deploy/Dockerfile has two targets: the server (forge) and the CI
-      # runner (forge-runner). They share the Go build stage.
+      # deploy/Dockerfile has two targets: the server (frg) and the CI
+      # runner (frg-runner). They share the Go build stage.
       - name: Build and push server image
         uses: docker/build-push-action@v6
         with:

@@ -15,7 +15,7 @@ import (
 	"syscall"
 	"testing"
 
-	"github.com/cooperspencer/forge/internal/ci"
+	"github.com/cooperspencer/frg/internal/ci"
 )
 
 type roundTripFunc func(*http.Request) (*http.Response, error)

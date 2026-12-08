@@ -8,7 +8,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // TestForkApproval: pull requests from forks by people without write access
@@ -27,7 +27,7 @@ func TestForkApproval(t *testing.T) {
 	}
 	work := t.TempDir()
 	git(t, work, "init", "-q", "-b", "main")
-	os.WriteFile(filepath.Join(work, ".forge.yml"), []byte("name: ci\njobs:\n  check:\n    image: alpine:3\n    steps: [\"echo ran $FORGE_SHA\"]\n"), 0o644)
+	os.WriteFile(filepath.Join(work, ".frg.yml"), []byte("name: ci\njobs:\n  check:\n    image: alpine:3\n    steps: [\"echo ran $FRG_SHA\"]\n"), 0o644)
 	git(t, work, "add", ".")
 	git(t, work, "commit", "-q", "-m", "init")
 	e.pushAs(t, work, "admin", e.token, "admin/proj", "main")

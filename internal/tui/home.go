@@ -5,8 +5,8 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 func NewHome(ctx *Ctx) Page {
@@ -483,7 +483,7 @@ func runnersTab(ctx *Ctx) *Tab {
 	st, f, c := ctx.St, ctx.F, ctx.Ctx
 	t := &Tab{Name: "Runners", List: NewList(st, Column{Title: "", Width: 1}, Column{Title: "RUNNER", Flex: 1}, Column{Title: "LABELS", Flex: 1},
 		Column{Title: "VERSION", Width: 10}, Column{Title: "STATE", Width: 9}, Column{Title: "LAST SEEN", Width: 10, Right: true})}
-	t.List.Empty = "No runners registered. Press n to create one, then run `forge runner` on a Docker host."
+	t.List.Empty = "No runners registered. Press n to create one, then run `frg runner` on a Docker host."
 	t.Load = func() []Row {
 		rs, _ := f.Store.Runners(c)
 		var rows []Row
@@ -514,7 +514,7 @@ func runnersTab(ctx *Ctx) *Tab {
 						return nil, err
 					}
 					body := st.Title.Render("Runner registered") + "\n\nStart it on any host with Docker:\n\n  " +
-						st.Accent.Render(fmt.Sprintf("forge runner --server %s --token %s", f.Cfg.HTTP.PublicURL, tok)) +
+						st.Accent.Render(fmt.Sprintf("frg runner --server %s --token %s", f.Cfg.HTTP.PublicURL, tok)) +
 						"\n\n" + st.Subtle.Render("The token is shown only once.")
 					return replace(NewTextPage(ctx, "Runner token", body)), nil
 				})), true

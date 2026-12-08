@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cooperspencer/forge/internal/forge"
+	"github.com/cooperspencer/frg/internal/forge"
 )
 
 // TestUserRename: renaming moves repositories, packages and inherited secrets

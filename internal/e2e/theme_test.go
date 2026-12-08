@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cooperspencer/forge/internal/sshd"
+	"github.com/cooperspencer/frg/internal/sshd"
 )
 
 // TestThemeCommand: ssh host theme lists the themes with yours marked, and

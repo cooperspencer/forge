@@ -9,10 +9,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/ci"
-	"github.com/cooperspencer/forge/internal/config"
-	"github.com/cooperspencer/forge/internal/secretbox"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/ci"
+	"github.com/cooperspencer/frg/internal/config"
+	"github.com/cooperspencer/frg/internal/secretbox"
+	"github.com/cooperspencer/frg/internal/store"
 	"github.com/rs/zerolog"
 )
 
@@ -39,7 +39,7 @@ type SecretInfo struct {
 	Overridden bool
 }
 
-// loadSecretBox picks the secret-encryption key: FORGE_SECRET_KEY, then
+// loadSecretBox picks the secret-encryption key: FRG_SECRET_KEY, then
 // secret_key_file, then the data directory's secret.key.
 func loadSecretBox(cfg *config.Config, fallback []byte, log zerolog.Logger) (*secretbox.Box, error) {
 	keyFile := cfg.SecretKeyFile
@@ -92,7 +92,7 @@ func (f *Forge) migrateSecrets(ctx context.Context) error {
 	}
 	for kid, n := range foreign {
 		f.Log.Error().Int("count", n).Str("their_key", kid).Str("configured_key", f.box.ID()).
-			Msg("CI secrets were encrypted with a different key; jobs using them will fail until you restore that key or run `forge admin rekey --old-key-file <path>`")
+			Msg("CI secrets were encrypted with a different key; jobs using them will fail until you restore that key or run `frg admin rekey --old-key-file <path>`")
 	}
 	return nil
 }

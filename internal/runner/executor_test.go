@@ -71,7 +71,7 @@ esac
 		t.Fatal(err)
 	}
 
-	t.Setenv("FORGE_RUNNER_TOKEN", "fgr_host_runner_secret")
+	t.Setenv("FRG_RUNNER_TOKEN", "fgr_host_runner_secret")
 	t.Setenv("DOCKER_HOST", "")
 	t.Setenv("DOCKER_CONFIG", "")
 	t.Setenv("LD_PRELOAD", "")
@@ -98,7 +98,7 @@ esac
 	}
 	defer d.Stop()
 
-	// 1. Host docker run process must NOT see any job env vars or FORGE_RUNNER_TOKEN.
+	// 1. Host docker run process must NOT see any job env vars or FRG_RUNNER_TOKEN.
 	hostEnvBytes, err := os.ReadFile(envDump)
 	if err != nil {
 		t.Fatal(err)
@@ -225,5 +225,22 @@ func TestExportScriptPreservesSpecialChars(t *testing.T) {
 	}
 	if string(got) != want {
 		t.Errorf("got %q, want %q", string(got), want)
+	}
+}
+
+func TestShellExecutorWorkspaceEnv(t *testing.T) {
+	if _, err := exec.LookPath("sh"); err != nil {
+		t.Skip("sh not available")
+	}
+	dir := t.TempDir()
+	ex := &shellExecutor{dir: dir}
+	var out bytes.Buffer
+	code, err := ex.Exec(context.Background(), `printf '%s|%s' "$FRG_WORKSPACE" "$FORGE_WORKSPACE"`, &out)
+	if err != nil || code != 0 {
+		t.Fatalf("Exec failed: code=%d err=%v out=%q", code, err, out.String())
+	}
+	want := dir + "|" + dir
+	if out.String() != want {
+		t.Errorf("workspace env = %q, want %q", out.String(), want)
 	}
 }

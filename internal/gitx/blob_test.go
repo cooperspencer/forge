@@ -96,11 +96,11 @@ func TestBlobBoundedAndStreamBlob(t *testing.T) {
 }
 
 func TestCleanEnvStripsSecrets(t *testing.T) {
-	t.Setenv("FORGE_SECRET_KEY", "master-secret")
-	t.Setenv("FORGE_RUNNER_TOKEN", "fgr_secret")
+	t.Setenv("FRG_SECRET_KEY", "master-secret")
+	t.Setenv("FRG_RUNNER_TOKEN", "fgr_secret")
 	t.Setenv("SAFE_KEEP_VAR", "ok")
 	for _, kv := range CleanEnv() {
-		if kv == "FORGE_SECRET_KEY=master-secret" || kv == "FORGE_RUNNER_TOKEN=fgr_secret" {
+		if kv == "FRG_SECRET_KEY=master-secret" || kv == "FRG_RUNNER_TOKEN=fgr_secret" {
 			t.Errorf("CleanEnv leaked %q", kv)
 		}
 	}

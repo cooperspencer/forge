@@ -15,10 +15,14 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// Pipeline files live at .forge.yml or .forge/pipelines/*.yml in the repository.
+// Pipeline files live at .frg.yml or .frg/pipelines/*.yml in the repository.
+// Repositories with neither still use .forge.yml and .forge/pipelines, the
+// names from before the rename to frg.
 const (
-	RootFile    = ".forge.yml"
-	PipelineDir = ".forge/pipelines"
+	RootFile          = ".frg.yml"
+	PipelineDir       = ".frg/pipelines"
+	LegacyRootFile    = ".forge.yml"
+	LegacyPipelineDir = ".forge/pipelines"
 
 	MaxPipelineJobs  = 256 // total expanded jobs per pipeline
 	MaxMatrixCells   = 128 // maximum matrix combinations per job
@@ -28,11 +32,16 @@ const (
 )
 
 func IsPipelineFile(p string) bool {
-	if p == RootFile {
+	if p == RootFile || p == LegacyRootFile {
 		return true
 	}
-	return strings.HasPrefix(p, PipelineDir+"/") && (strings.HasSuffix(p, ".yml") || strings.HasSuffix(p, ".yaml")) &&
-		!strings.Contains(strings.TrimPrefix(p, PipelineDir+"/"), "/")
+	for _, dir := range []string{PipelineDir, LegacyPipelineDir} {
+		if name, ok := strings.CutPrefix(p, dir+"/"); ok && !strings.Contains(name, "/") &&
+			(strings.HasSuffix(name, ".yml") || strings.HasSuffix(name, ".yaml")) {
+			return true
+		}
+	}
+	return false
 }
 
 type Pipeline struct {

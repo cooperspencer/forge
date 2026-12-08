@@ -7,7 +7,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 func TestParseAndExpand(t *testing.T) {
@@ -57,14 +57,14 @@ jobs:
 
 func TestValidation(t *testing.T) {
 	cases := map[string]string{
-		"no jobs":     `name: x`,
-		"no image":    "jobs:\n  a:\n    steps: [x]",
-		"no steps":    "jobs:\n  a:\n    image: x",
-		"unknown dep": "jobs:\n  a:\n    image: x\n    needs: b\n    steps: [x]",
-		"cycle":       "jobs:\n  a:\n    image: x\n    needs: b\n    steps: [x]\n  b:\n    image: x\n    needs: a\n    steps: [x]",
-		"bad timeout": "jobs:\n  a:\n    image: x\n    timeout: soon\n    steps: [x]",
-		"bad pipe env": "env:\n  \"BAD=KEY\": \"1\"\njobs:\n  a:\n    image: x\n    steps: [x]",
-		"bad job env":  "jobs:\n  a:\n    image: x\n    env:\n      \"1INVALID\": \"1\"\n    steps: [x]",
+		"no jobs":          `name: x`,
+		"no image":         "jobs:\n  a:\n    steps: [x]",
+		"no steps":         "jobs:\n  a:\n    image: x",
+		"unknown dep":      "jobs:\n  a:\n    image: x\n    needs: b\n    steps: [x]",
+		"cycle":            "jobs:\n  a:\n    image: x\n    needs: b\n    steps: [x]\n  b:\n    image: x\n    needs: a\n    steps: [x]",
+		"bad timeout":      "jobs:\n  a:\n    image: x\n    timeout: soon\n    steps: [x]",
+		"bad pipe env":     "env:\n  \"BAD=KEY\": \"1\"\njobs:\n  a:\n    image: x\n    steps: [x]",
+		"bad job env":      "jobs:\n  a:\n    image: x\n    env:\n      \"1INVALID\": \"1\"\n    steps: [x]",
 		"bad job env dash": "jobs:\n  a:\n    image: x\n    env:\n      \"-FLAG\": \"1\"\n    steps: [x]",
 		"bad matrix key":   "jobs:\n  a:\n    image: x\n    matrix:\n      \"bad key\": [1]\n    steps: [x]",
 	}

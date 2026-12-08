@@ -25,7 +25,7 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/store"
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -55,7 +55,7 @@ var ErrReadOnlyMirror = errors.New("this repository is a read-only mirror")
 // ReadOnlyError explains why a pull mirror can't be changed directly.
 func (f *Forge) ReadOnlyError(ctx context.Context, r *store.Repo) error {
 	if m, err := f.Store.PullMirror(ctx, r.ID); err == nil {
-		return fmt.Errorf("%w of %s: change the original, forge syncs it (or stop mirroring in Settings)", ErrReadOnlyMirror, m.URL)
+		return fmt.Errorf("%w of %s: change the original, frg syncs it (or stop mirroring in Settings)", ErrReadOnlyMirror, m.URL)
 	}
 	return ErrReadOnlyMirror
 }
@@ -308,7 +308,7 @@ func (f *Forge) newDeployKey(m *store.Mirror) error {
 	if err != nil {
 		return err
 	}
-	block, err := gossh.MarshalPrivateKey(priv, "forge mirror")
+	block, err := gossh.MarshalPrivateKey(priv, "frg mirror")
 	if err != nil {
 		return err
 	}
@@ -317,7 +317,7 @@ func (f *Forge) newDeployKey(m *store.Mirror) error {
 		return err
 	}
 	m.SSHKey = f.box.Seal(string(pem.EncodeToMemory(block)), secretAD(m, "ssh"))
-	m.SSHPub = strings.TrimSpace(string(gossh.MarshalAuthorizedKey(sp))) + " forge-mirror"
+	m.SSHPub = strings.TrimSpace(string(gossh.MarshalAuthorizedKey(sp))) + " frg-mirror"
 	return nil
 }
 
@@ -587,7 +587,7 @@ type gitConfigEntry struct {
 }
 
 // cleanMirrorEnv builds a minimal environment for mirror git subprocesses so
-// server secrets (FORGE_SECRET_KEY) and host proxy/git variables can't leak
+// server secrets (FRG_SECRET_KEY) and host proxy/git variables can't leak
 // into or bypass mirror isolation.
 func cleanMirrorEnv() []string {
 	keep := map[string]bool{
@@ -627,7 +627,7 @@ func (f *Forge) startMirrorProxy(allowedHost, allowedPort string) (string, func(
 		return "", func() {}, err
 	}
 	tok := hex.EncodeToString(tokBytes[:])
-	wantAuth := "Basic " + base64.StdEncoding.EncodeToString([]byte("forge:"+tok))
+	wantAuth := "Basic " + base64.StdEncoding.EncodeToString([]byte("frg:"+tok))
 
 	tr := &http.Transport{
 		DialContext: func(ctx context.Context, network, addr string) (net.Conn, error) {
@@ -639,7 +639,7 @@ func (f *Forge) startMirrorProxy(allowedHost, allowedPort string) (string, func(
 		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 			got := r.Header.Get("Proxy-Authorization")
 			if subtle.ConstantTimeCompare([]byte(got), []byte(wantAuth)) != 1 {
-				w.Header().Set("Proxy-Authenticate", `Basic realm="forge-mirror"`)
+				w.Header().Set("Proxy-Authenticate", `Basic realm="frg-mirror"`)
 				http.Error(w, "proxy authentication required", http.StatusProxyAuthRequired)
 				return
 			}
@@ -655,7 +655,7 @@ func (f *Forge) startMirrorProxy(allowedHost, allowedPort string) (string, func(
 		srv.Close()
 		tr.CloseIdleConnections()
 	}
-	proxyURL := fmt.Sprintf("http://forge:%s@%s", tok, ln.Addr().String())
+	proxyURL := fmt.Sprintf("http://frg:%s@%s", tok, ln.Addr().String())
 	return proxyURL, cleanup, nil
 }
 
@@ -781,8 +781,8 @@ func (f *Forge) mirrorGitEnv(ctx context.Context, m *store.Mirror, rem MirrorRem
 		"SSH_ASKPASS=true",
 	)
 	cfg := []gitConfigEntry{
-		{key: "credential.helper", val: ""},       // never use the server's own credentials
-		{key: "core.hooksPath", val: os.DevNull},  // never run repository hooks
+		{key: "credential.helper", val: ""},      // never use the server's own credentials
+		{key: "core.hooksPath", val: os.DevNull}, // never run repository hooks
 		{key: "protocol.file.allow", val: "never"},
 		{key: "http.followRedirects", val: "false"},
 	}
@@ -835,7 +835,7 @@ func (f *Forge) mirrorGitEnv(ctx context.Context, m *store.Mirror, rem MirrorRem
 			if err != nil {
 				return nil, "", cleanup, fmt.Errorf("can't decrypt the mirror's deploy key: %v", err)
 			}
-			dir, err := os.MkdirTemp("", "forge-mirror-")
+			dir, err := os.MkdirTemp("", "frg-mirror-")
 			if err != nil {
 				return nil, "", cleanup, err
 			}

@@ -16,9 +16,9 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cooperspencer/forge/internal/ci"
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/ci"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // Container registry: the OCI Distribution API (what `docker push/pull`,
@@ -26,7 +26,7 @@ import (
 //
 // Image names are <owner>/<name>[/<more>]; see forge/packages.go for how
 // permissions are derived. Clients authenticate with HTTP Basic: a username
-// and an API token (`docker login`), or `forge-job` and $FORGE_TOKEN in CI.
+// and an API token (`docker login`), or `frg-job` and $FRG_TOKEN in CI.
 
 const maxManifestSize = 4 << 20
 
@@ -63,7 +63,7 @@ func anonymous(a forge.PkgActor) bool { return a.User == nil && a.JobRepo == nil
 
 func ociError(w http.ResponseWriter, status int, code, msg string) {
 	if status == http.StatusUnauthorized {
-		w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
+		w.Header().Set("WWW-Authenticate", `Basic realm="frg"`)
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(status)

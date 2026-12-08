@@ -7,7 +7,7 @@
 #   KEEP=1 docs/demo/record.sh     # seed, then keep the server running (to
 #                                  # write tapes: run the printed command)
 #
-# It builds forge, starts a throwaway server and a CI runner (shell executor,
+# It builds frg, starts a throwaway server and a CI runner (shell executor,
 # running the demo pipeline's echo/sleep steps on this machine) in a temp
 # directory, fills it with a demo organisation through the SSH CLI, records
 # the tapes and stops everything again. Nothing outside the temp directory
@@ -17,7 +17,7 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 TAPES="$ROOT/docs/demo"
 OUT="$ROOT/docs/images"
-DEMO=$(mktemp -d "${TMPDIR:-/tmp}/forge-demo.XXXXXX")
+DEMO=$(mktemp -d "${TMPDIR:-/tmp}/frg-demo.XXXXXX")
 SSH_PORT=${SSH_PORT:-23251}
 HTTP_PORT=${HTTP_PORT:-23252}
 PIDS=()
@@ -32,19 +32,19 @@ trap cleanup EXIT
 command -v vhs >/dev/null || { echo "vhs is not installed: https://github.com/charmbracelet/vhs" >&2; exit 1; }
 mkdir -p "$OUT" "$DEMO/bin"
 
-echo "» building forge"
-(cd "$ROOT" && go build -o "$DEMO/bin/forge" ./cmd/forge)
-FORGE="$DEMO/bin/forge"
+echo "» building frg"
+(cd "$ROOT" && go build -o "$DEMO/bin/frg" ./cmd/frg)
+FRG="$DEMO/bin/frg"
 
 for u in alice bob; do ssh-keygen -q -t ed25519 -N "" -C "$u@demo" -f "$DEMO/$u"; done
 
 echo "» starting the server in $DEMO"
-export FORGE_DATA_DIR="$DEMO/data" FORGE_NAME="Forge"
-export FORGE_SSH_LISTEN=":$SSH_PORT" FORGE_SSH_PUBLIC_ADDR="git.acme.dev:$SSH_PORT"
-export FORGE_HTTP_LISTEN=":$HTTP_PORT" FORGE_HTTP_PUBLIC_URL="http://localhost:$HTTP_PORT"
-export FORGE_INITIAL_ADMIN_NAME=alice FORGE_INITIAL_ADMIN_KEYS="$(cat "$DEMO/alice.pub")"
-export FORGE_ALLOW_REGISTRATION=false FORGE_LOG_FORMAT=json
-"$FORGE" serve >"$DEMO/server.log" 2>&1 &
+export FRG_DATA_DIR="$DEMO/data" FRG_NAME="frg"
+export FRG_SSH_LISTEN=":$SSH_PORT" FRG_SSH_PUBLIC_ADDR="git.acme.dev:$SSH_PORT"
+export FRG_HTTP_LISTEN=":$HTTP_PORT" FRG_HTTP_PUBLIC_URL="http://localhost:$HTTP_PORT"
+export FRG_INITIAL_ADMIN_NAME=alice FRG_INITIAL_ADMIN_KEYS="$(cat "$DEMO/alice.pub")"
+export FRG_ALLOW_REGISTRATION=false FRG_LOG_FORMAT=json
+"$FRG" serve >"$DEMO/server.log" 2>&1 &
 PIDS+=($!)
 up=""
 for _ in $(seq 50); do
@@ -126,7 +126,7 @@ go run ./cmd/api -addr :8080 -db postgres://localhost/acme
 ## Development
 
 - `go test ./...` runs the unit tests
-- every push runs the pipeline in `.forge.yml`
+- every push runs the pipeline in `.frg.yml`
 - see the [wiki](wiki:Home) for the deploy runbook
 EOF
 cat >go.mod <<'EOF'
@@ -264,7 +264,7 @@ func (s *Server) getInvoice(w http.ResponseWriter, r *http.Request) {
 	json.NewEncoder(w).Encode(inv)
 }
 EOF
-cat >.forge.yml <<'EOF'
+cat >.frg.yml <<'EOF'
 name: ci
 on:
   push: {branches: [main]}
@@ -381,7 +381,7 @@ git checkout -q main
 
 # a branch whose pipeline fails, for a red run
 git checkout -q -b webhook-retries
-sed -i.bak 's/for p in invoice httpapi webhook; do/for p in invoice httpapi webhook; do [ $p = webhook ] \&\& { echo "--- FAIL: Testwebhook (0.42s)"; echo "    retry_test.go:31: expected 3 attempts, got 1"; exit 1; }/' .forge.yml && rm -f .forge.yml.bak
+sed -i.bak 's/for p in invoice httpapi webhook; do/for p in invoice httpapi webhook; do [ $p = webhook ] \&\& { echo "--- FAIL: Testwebhook (0.42s)"; echo "    retry_test.go:31: expected 3 attempts, got 1"; exit 1; }/' .frg.yml && rm -f .frg.yml.bak
 commit alice 1 "webhook: retry failed deliveries with backoff"
 git push -q origin webhook-retries 2>/dev/null
 git checkout -q main
@@ -424,7 +424,7 @@ done
 
 echo "» CI runner and pipelines"
 TOKEN=$(as alice runner create demo-runner | grep -o 'fgr_[A-Za-z0-9_]*' | head -1)
-"$FORGE" runner --server "http://localhost:$HTTP_PORT" --token "$TOKEN" --executor shell --concurrency 4 \
+"$FRG" runner --server "http://localhost:$HTTP_PORT" --token "$TOKEN" --executor shell --concurrency 4 \
 	--workdir "$DEMO/work" >"$DEMO/runner.log" 2>&1 &
 PIDS+=($!)
 # the pushes above queued runs; wait for them
@@ -434,7 +434,7 @@ for _ in $(seq 120); do
 done
 
 # a year of activity for the contribution graph (the demo data is all from today)
-sqlite3 "$FORGE_DATA_DIR/forge.db" <<'EOF' 2>/dev/null || echo "  (sqlite3 missing: activity graph stays sparse)"
+sqlite3 "$FRG_DATA_DIR/frg.db" <<'EOF' 2>/dev/null || echo "  (sqlite3 missing: activity graph stays sparse)"
 -- a steady trickle on weekdays, plus bursts around a few dozen busy days
 WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i+1 FROM n WHERE i < 2600),
 d(i, day) AS (SELECT i, CASE WHEN i % 2 = 0 THEN abs(random()) % 364 + 1
@@ -444,7 +444,7 @@ SELECT (SELECT id FROM repos WHERE name='api'), (SELECT id FROM users WHERE name
        strftime('%s','now') - day * 86400 - abs(random()) % 28800
 FROM d WHERE strftime('%w', strftime('%s','now') - day * 86400, 'unixepoch') NOT IN ('0','6') OR abs(random()) % 5 = 0;
 EOF
-ls "$FORGE_DATA_DIR"/*.db >/dev/null 2>&1 || echo "  (no database found in $FORGE_DATA_DIR)"
+ls "$FRG_DATA_DIR"/*.db >/dev/null 2>&1 || echo "  (no database found in $FRG_DATA_DIR)"
 
 # ---------------------------------------------------------------- record
 

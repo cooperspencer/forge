@@ -1,0 +1,17 @@
+# /etc/systemd/system/frg-runner.service
+# Put FRG_RUNNER_SERVER and FRG_RUNNER_TOKEN in /etc/frg/runner.env (mode 0600).
+[Unit]
+Description=frg CI runner
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+User=frg-runner
+SupplementaryGroups=docker
+EnvironmentFile=/etc/frg/runner.env
+ExecStart=/usr/local/bin/frg runner --concurrency 2 --workdir /var/lib/frg-runner
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

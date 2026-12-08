@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 type runnerCmds struct {
@@ -96,7 +96,7 @@ func (x *runnerCreateCmd) Run(c *CLI) error {
 	if err != nil {
 		return err
 	}
-	fmt.Fprintf(c.Out, "runner %s registered. Start it with:\n\n  forge runner --server %s --token %s\n", x.Name, c.F.Cfg.HTTP.PublicURL, tok)
+	fmt.Fprintf(c.Out, "runner %s registered. Start it with:\n\n  frg runner --server %s --token %s\n", x.Name, c.F.Cfg.HTTP.PublicURL, tok)
 	return nil
 }
 

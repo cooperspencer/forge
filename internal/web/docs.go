@@ -1,7 +1,7 @@
 package web
 
 // APIDocs is served at /api/v1/docs.
-const APIDocs = `# Forge HTTP API v1
+const APIDocs = `# frg HTTP API v1
 
 Authenticate with a personal access token (create one in the TUI under
 Home › Account, or with ` + "`ssh <host> token create <name>`" + `):
@@ -69,7 +69,7 @@ without them and always set X-Total-Count. All bodies are JSON. Errors are {"err
     DELETE .../mirrors/{id}                     removing the pull mirror makes the repo writable
     POST   .../mirrors/{id}/sync                sync now (202; the result shows up in GET)
 
-    Remotes: https/http (credentials stored encrypted) or ssh (git@host:x/y.git; forge
+    Remotes: https/http (credentials stored encrypted) or ssh (git@host:x/y.git; frg
     generates a deploy key, returned as deploy_key). interval: 10m … 30d; push mirrors
     default to 0 = only after pushes. Mirrors copy refs/heads and refs/tags exactly.
 
@@ -156,7 +156,7 @@ without them and always set X-Total-Count. All bodies are JSON. Errors are {"err
     DELETE /api/v1/users/{owner}/secrets/{name}
 
     Secret names are upper-cased; letters, digits and _ (not leading digit);
-    CI, FORGE_* and MATRIX_* are reserved. Values are encrypted at rest and
+    CI, FRG_* and MATRIX_* are reserved. Values are encrypted at rest and
     never returned. A repository secret overrides an owner secret of the same name.
     GET    /api/v1/runners                      (site admin)
     POST   /api/v1/runners                      {name, labels} -> {token} (site admin)
@@ -166,7 +166,7 @@ without them and always set X-Total-Count. All bodies are JSON. Errors are {"err
 
 ## Packages
 Container images are served by the OCI distribution API at /v2/ (docker
-login with username + API token; CI jobs use forge-job + $FORGE_TOKEN).
+login with username + API token; CI jobs use frg-job + $FRG_TOKEN).
 
     PUT    /api/packages/{owner}/generic/{name}/{version}/{file}   upload (body); 409 if it exists
     GET    /api/packages/{owner}/generic/{name}/{version}/{file}   download (Range supported)

@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/cooperspencer/forge/internal/protect"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/protect"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 type protectCmds struct {

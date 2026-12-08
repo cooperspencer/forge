@@ -5,8 +5,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/ci"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/ci"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // scheduleCache keeps parsed pipelines per repository, keyed by the default

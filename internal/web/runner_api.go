@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/ci"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/ci"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // Runner protocol (all requests carry `Authorization: Bearer <runner token>`):
@@ -85,11 +85,11 @@ func (s *Server) claim(w http.ResponseWriter, r *http.Request, rn *store.Runner)
 		if err == nil {
 			p, err := s.payload(r.Context(), j)
 			if err != nil {
-				s.F.Logs.Append(j.ID, []byte("[forge] failed to prepare job: "+err.Error()+"\n"))
+				s.F.Logs.Append(j.ID, []byte("[frg] failed to prepare job: "+err.Error()+"\n"))
 				s.F.CI.JobFinished(r.Context(), j.ID, store.StatusError, -1)
 				return err
 			}
-			s.F.Logs.Append(j.ID, []byte(fmt.Sprintf("\x1b[2m[forge] job picked up by runner %s at %s\x1b[0m\n", rn.Name, time.Now().Format(time.RFC3339))))
+			s.F.Logs.Append(j.ID, []byte(fmt.Sprintf("\x1b[2m[frg] job picked up by runner %s at %s\x1b[0m\n", rn.Name, time.Now().Format(time.RFC3339))))
 			s.F.CI.Advance(r.Context(), j.RunID)
 			writeJSON(w, 200, p)
 			return nil
@@ -132,7 +132,7 @@ func (s *Server) payload(ctx context.Context, j *store.Job) (*ci.JobPayload, err
 		return nil, err
 	}
 	if len(missing) > 0 {
-		s.F.Logs.Append(j.ID, []byte(fmt.Sprintf("\x1b[33m[forge] warning: secrets not defined for %s or %s: %s\x1b[0m\n",
+		s.F.Logs.Append(j.ID, []byte(fmt.Sprintf("\x1b[33m[frg] warning: secrets not defined for %s or %s: %s\x1b[0m\n",
 			repo.FullName(), repo.Owner, strings.Join(missing, ", "))))
 	}
 	branch := ""
@@ -144,29 +144,36 @@ func (s *Server) payload(ctx context.Context, j *store.Job) (*ci.JobPayload, err
 		tag = strings.TrimPrefix(run.Ref, "refs/tags/")
 	}
 	env := map[string]string{
-		"CI":               "true",
-		"FORGE":            "true",
-		"FORGE_REPO":       repo.FullName(),
-		"FORGE_REF":        run.Ref,
-		"FORGE_BRANCH":     branch,
-		"FORGE_TAG":        tag,
-		"FORGE_SHA":        run.SHA,
-		"FORGE_TRIGGER":    run.Trigger,
-		"FORGE_PIPELINE":   run.Pipeline,
-		"FORGE_RUN_NUMBER": strconv.FormatInt(run.Number, 10),
-		"FORGE_JOB":        spec.Key,
-		"FORGE_JOB_ID":     strconv.FormatInt(j.ID, 10),
-		"FORGE_ACTOR":      run.Actor,
-		"FORGE_SERVER_URL": s.F.Cfg.HTTP.PublicURL,
-		"FORGE_REGISTRY":   s.F.Cfg.RegistryHost(),
-		"FORGE_PR_NUMBER":  "",
+		"CI":             "true",
+		"FRG":            "true",
+		"FRG_REPO":       repo.FullName(),
+		"FRG_REF":        run.Ref,
+		"FRG_BRANCH":     branch,
+		"FRG_TAG":        tag,
+		"FRG_SHA":        run.SHA,
+		"FRG_TRIGGER":    run.Trigger,
+		"FRG_PIPELINE":   run.Pipeline,
+		"FRG_RUN_NUMBER": strconv.FormatInt(run.Number, 10),
+		"FRG_JOB":        spec.Key,
+		"FRG_JOB_ID":     strconv.FormatInt(j.ID, 10),
+		"FRG_ACTOR":      run.Actor,
+		"FRG_SERVER_URL": s.F.Cfg.HTTP.PublicURL,
+		"FRG_REGISTRY":   s.F.Cfg.RegistryHost(),
+		"FRG_PR_NUMBER":  "",
 	}
 	if run.PRNumber > 0 {
-		env["FORGE_PR_NUMBER"] = strconv.FormatInt(run.PRNumber, 10)
+		env["FRG_PR_NUMBER"] = strconv.FormatInt(run.PRNumber, 10)
 	}
+	// the variable names from before the rename to frg
+	for k, v := range env {
+		if rest, ok := strings.CutPrefix(k, "FRG_"); ok {
+			env["FORGE_"+rest] = v
+		}
+	}
+	env["FORGE"] = "true"
 	return &ci.JobPayload{
 		JobID: j.ID, RunID: run.ID, RunNumber: run.Number, Repo: repo.FullName(),
-		CloneURL: s.F.Cfg.HTTPCloneURL(repo.FullName()), CloneUser: "forge-job", CloneToken: s.F.JobToken(j.ID, j.Attempt), LFS: repo.LFS,
+		CloneURL: s.F.Cfg.HTTPCloneURL(repo.FullName()), CloneUser: "frg-job", CloneToken: s.F.JobToken(j.ID, j.Attempt), LFS: repo.LFS,
 		Ref: run.Ref, SHA: run.SHA, Spec: spec, Secrets: secrets, Env: env,
 	}, nil
 }

@@ -6,8 +6,8 @@ import (
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
-	"github.com/cooperspencer/forge/internal/heatmap"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/heatmap"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // activityGraph loads and draws a user's contribution graph, as it is seen

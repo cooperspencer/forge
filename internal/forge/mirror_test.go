@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cooperspencer/forge/internal/config"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/config"
+	"github.com/cooperspencer/frg/internal/store"
 	"github.com/rs/zerolog"
 )
 
@@ -129,7 +129,7 @@ func TestMirrorGitEnvHardening(t *testing.T) {
 		return []net.IPAddr{{IP: net.ParseIP("93.184.216.34")}}, nil
 	}
 
-	t.Setenv("FORGE_SECRET_KEY", "super-secret-master-key")
+	t.Setenv("FRG_SECRET_KEY", "super-secret-master-key")
 	t.Setenv("NO_PROXY", "*")
 	t.Setenv("HTTP_PROXY", "http://evil.invalid:8080")
 
@@ -170,7 +170,7 @@ func TestMirrorGitEnvHardening(t *testing.T) {
 			t.Errorf("remoteURL = %q, want %q", remoteURL, rem.URL)
 		}
 		vars, cfg := parseEnv(env)
-		for _, stripped := range []string{"FORGE_SECRET_KEY", "NO_PROXY", "HTTP_PROXY"} {
+		for _, stripped := range []string{"FRG_SECRET_KEY", "NO_PROXY", "HTTP_PROXY"} {
 			if _, ok := vars[stripped]; ok {
 				t.Errorf("mirror env leaked %s", stripped)
 			}
@@ -194,7 +194,7 @@ func TestMirrorGitEnvHardening(t *testing.T) {
 		if !strings.HasPrefix(cfg[wantKey], "Authorization: Basic ") {
 			t.Errorf("missing URL-scoped auth header under %q: %v", wantKey, cfg)
 		}
-		if !strings.HasPrefix(cfg["http.proxy"], "http://forge:") {
+		if !strings.HasPrefix(cfg["http.proxy"], "http://frg:") {
 			t.Errorf("expected authenticated localhost proxy, got %q", cfg["http.proxy"])
 		}
 	})

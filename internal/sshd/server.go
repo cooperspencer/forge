@@ -18,10 +18,10 @@ import (
 	"github.com/charmbracelet/ssh"
 	"github.com/charmbracelet/wish"
 	bm "github.com/charmbracelet/wish/bubbletea"
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/gitx"
-	"github.com/cooperspencer/forge/internal/store"
-	"github.com/cooperspencer/forge/internal/tui"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/gitx"
+	"github.com/cooperspencer/frg/internal/store"
+	"github.com/cooperspencer/frg/internal/tui"
 	"github.com/muesli/termenv"
 	gossh "golang.org/x/crypto/ssh"
 )
@@ -189,7 +189,7 @@ func (s *Server) git(sess ssh.Session, u *store.User, cmd []string) int {
 	ctx := sess.Context()
 	stderr := sess.Stderr()
 	fail := func(format string, a ...any) int {
-		fmt.Fprintf(stderr, "forge: "+format+"\n", a...)
+		fmt.Fprintf(stderr, "frg: "+format+"\n", a...)
 		return 1
 	}
 	switch cmd[0] {
@@ -221,7 +221,7 @@ func (s *Server) git(sess ssh.Session, u *store.User, cmd []string) int {
 		owner, name, _ := strings.Cut(full, "/")
 		r, err = s.F.CreateRepo(ctx, u, owner, name, "", true)
 		if err == nil {
-			fmt.Fprintf(stderr, "forge: created private repository %s\n", r.FullName())
+			fmt.Fprintf(stderr, "frg: created private repository %s\n", r.FullName())
 		}
 	}
 	if err != nil {
@@ -307,13 +307,13 @@ func (s *Server) printPushHints(w io.Writer, r *store.Repo, ups []forge.RefUpdat
 		}
 	}
 	if runs > 0 {
-		fmt.Fprintf(w, "forge: %d pipeline run(s) started — watch with: %s ci runs %s\n", runs, s.F.Cfg.SSHCommand(), r.FullName())
+		fmt.Fprintf(w, "frg: %d pipeline run(s) started — watch with: %s ci runs %s\n", runs, s.F.Cfg.SSHCommand(), r.FullName())
 	}
 	for _, u := range ups {
 		if strings.HasPrefix(u.Ref, "refs/heads/") && u.Old == "0000000000000000000000000000000000000000" {
 			br := strings.TrimPrefix(u.Ref, "refs/heads/")
 			if br != r.DefaultBranch {
-				fmt.Fprintf(w, "forge: open a pull request: %s pr create %s %s\n", s.F.Cfg.SSHCommand(), r.FullName(), br)
+				fmt.Fprintf(w, "frg: open a pull request: %s pr create %s %s\n", s.F.Cfg.SSHCommand(), r.FullName(), br)
 			}
 		}
 	}
@@ -322,7 +322,7 @@ func (s *Server) printPushHints(w io.Writer, r *store.Repo, ups []forge.RefUpdat
 // makeRenderer builds a colour-aware renderer from the client's TERM and
 // environment. We deliberately do not query the terminal (OSC 11): clients
 // that never answer (tmux, mosh, scripts) would block the session.
-// Clients can hint a light theme with `ssh -o SetEnv=FORGE_THEME=light` or
+// Clients can hint a light theme with `ssh -o SetEnv=FRG_THEME=light` or
 // COLORFGBG.
 func makeRenderer(sess ssh.Session) *lipgloss.Renderer {
 	pty, _, _ := sess.Pty()
@@ -331,17 +331,27 @@ func makeRenderer(sess ssh.Session) *lipgloss.Renderer {
 		return lipgloss.NewRenderer(sess, termenv.WithProfile(termenv.Ascii))
 	}
 	r := lipgloss.NewRenderer(sess, termenv.WithEnvironment(env), termenv.WithUnsafe(), termenv.WithColorCache(true))
-	dark := true
-	if t := env.Getenv("FORGE_THEME"); t == "light" {
-		dark = false
-	} else if fgbg := env.Getenv("COLORFGBG"); fgbg != "" {
-		parts := strings.Split(fgbg, ";")
-		if bg := parts[len(parts)-1]; bg == "7" || bg == "15" {
-			dark = false
+	r.SetHasDarkBackground(envDarkBackground(env))
+	return r
+}
+
+func envDarkBackground(env sshEnviron) bool {
+	t := env.Getenv("FRG_THEME")
+	if t == "" {
+		t = env.Getenv("FORGE_THEME")
+	}
+	if t == "light" {
+		return false
+	}
+	if t == "" {
+		if fgbg := env.Getenv("COLORFGBG"); fgbg != "" {
+			parts := strings.Split(fgbg, ";")
+			if bg := parts[len(parts)-1]; bg == "7" || bg == "15" {
+				return false
+			}
 		}
 	}
-	r.SetHasDarkBackground(dark)
-	return r
+	return true
 }
 
 type sshEnviron []string
@@ -362,7 +372,7 @@ func (e sshEnviron) Getenv(k string) string {
 func (s *Server) lfsAuthenticate(sess ssh.Session, u *store.User, cmd []string) int {
 	ctx := sess.Context()
 	fail := func(format string, a ...any) int {
-		fmt.Fprintf(sess.Stderr(), "forge: "+format+"\n", a...)
+		fmt.Fprintf(sess.Stderr(), "frg: "+format+"\n", a...)
 		return 1
 	}
 	if len(cmd) < 3 || (cmd[2] != "download" && cmd[2] != "upload") {

@@ -49,12 +49,12 @@ type Repo struct {
 func Open(path string) *Repo { return &Repo{Path: path} }
 
 // CleanEnv returns os.Environ() with server/runner secrets stripped so git
-// subprocesses and hooks cannot read FORGE_SECRET_KEY or runner credentials.
+// subprocesses and hooks cannot read FRG_SECRET_KEY or runner credentials.
 func CleanEnv() []string {
 	env := os.Environ()
 	out := make([]string, 0, len(env))
 	for _, kv := range env {
-		if strings.HasPrefix(kv, "FORGE_SECRET_") || strings.HasPrefix(kv, "FORGE_RUNNER_") {
+		if secretEnv(kv) {
 			continue
 		}
 		out = append(out, kv)
@@ -224,7 +224,7 @@ func (r *Repo) CreateTag(ctx context.Context, name, target, message, tagger stri
 		return r.UpdateRef(ctx, "refs/tags/"+name, sha, ZeroSHA)
 	}
 	c := r.cmd(ctx, "tag", "-a", name, sha, "-m", message)
-	c.Env = append(c.Env, "GIT_COMMITTER_NAME="+tagger, "GIT_COMMITTER_EMAIL="+tagger+"@forge")
+	c.Env = append(c.Env, "GIT_COMMITTER_NAME="+tagger, "GIT_COMMITTER_EMAIL="+tagger+"@frg")
 	if out, err := c.CombinedOutput(); err != nil {
 		return fmt.Errorf("git tag: %v: %s", err, out)
 	}
@@ -746,4 +746,15 @@ func (r *Repo) CommitTreeAs(ctx context.Context, tree string, parents []string, 
 		return "", fmt.Errorf("git commit-tree: %w", err)
 	}
 	return strings.TrimSpace(string(out)), nil
+}
+
+// secretEnv reports whether kv is a server or runner credential (FRG_* or
+// the FORGE_* names from before the rename).
+func secretEnv(kv string) bool {
+	for _, p := range []string{"FRG_SECRET_", "FRG_RUNNER_", "FORGE_SECRET_", "FORGE_RUNNER_"} {
+		if strings.HasPrefix(kv, p) {
+			return true
+		}
+	}
+	return false
 }

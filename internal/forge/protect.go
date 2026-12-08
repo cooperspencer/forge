@@ -7,13 +7,13 @@ import (
 	"path/filepath"
 	"strings"
 
-	"github.com/cooperspencer/forge/internal/protect"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/protect"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // Branch protection. Rules are enforced in three places:
 //   - pushes (SSH and HTTP): git runs a pre-receive hook, the forge binary
-//     itself (`forge hook pre-receive`), with the rules in its environment;
+//     itself (`frg hook pre-receive`), with the rules in its environment;
 //   - pull request merges (MergePR);
 //   - deleting a branch from the TUI (DeleteBranch).
 // Repositories without rules are pushed to without any hook.

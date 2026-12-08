@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 type ciCmds struct {
@@ -262,7 +262,7 @@ func (x *ciLintCmd) Run(c *CLI) error {
 		fmt.Fprintf(c.Out, "error %s: %v\n", f, e)
 	}
 	if len(pipes)+len(errs) == 0 {
-		fmt.Fprintln(c.Out, "no pipeline files found (.forge.yml or .forge/pipelines/*.yml)")
+		fmt.Fprintln(c.Out, "no pipeline files found (.frg.yml or .frg/pipelines/*.yml)")
 	}
 	if len(errs) > 0 {
 		return fmt.Errorf("%d invalid pipeline file(s)", len(errs))

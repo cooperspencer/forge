@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // MaxWeeks is a year of weeks, the most a graph shows.

@@ -8,16 +8,16 @@ import (
 	"github.com/muesli/termenv"
 )
 
-const mdSample = "# Getting started\n\nWelcome to **forge**, a _small_ forge with `ssh` and ~~no~~ web UI.\nSee [[Installation]] or [the docs](https://example.com/docs).\n\n## Steps\n\n1. Install it\n2. Run `forge serve`\n   - nested item\n- [ ] todo\n- [x] done\n\n> Quote line one\n> line two\n\n```go\nfunc main() {}\n```\n\n| Key | Meaning |\n|-----|---------|\n| `n` | new page |\n\n---\nsnake_case_name stays.\n"
+const mdSample = "# Getting started\n\nWelcome to **frg**, a _small_ forge with `ssh` and ~~no~~ web UI.\nSee [[Installation]] or [the docs](https://example.com/docs).\n\n## Steps\n\n1. Install it\n2. Run `frg serve`\n   - nested item\n- [ ] todo\n- [x] done\n\n> Quote line one\n> line two\n\n```go\nfunc main() {}\n```\n\n| Key | Meaning |\n|-----|---------|\n| `n` | new page |\n\n---\nsnake_case_name stays.\n"
 
 func TestMarkdown(t *testing.T) {
 	st := stylesFor(termenv.TrueColor)
 	out := st.Markdown(mdSample, 60)
 	plain := ansi.Strip(out)
 	for _, want := range []string{
-		"Getting started\n━", "Welcome to forge, a small forge with ssh and no web UI.",
+		"Getting started\n━", "Welcome to frg, a small forge with ssh and no web UI.",
 		"Installation", "the docs (https://example.com/docs)",
-		"Steps\n─", "1. Install it", "2. Run forge serve", "  ◦ nested item", "☐ todo", "☑ done",
+		"Steps\n─", "1. Install it", "2. Run frg serve", "  ◦ nested item", "☐ todo", "☑ done",
 		"│ Quote line one line two", "╭ go", "│ func main() {}",
 		" Key │ Meaning", "─┼─", " n   │ new page", "snake_case_name stays.",
 	} {

@@ -6,13 +6,13 @@ import (
 )
 
 func TestEnvOverrides(t *testing.T) {
-	t.Setenv("FORGE_SSH_LISTEN", ":2222")
-	t.Setenv("FORGE_HTTP_LISTEN", ":8080")
-	t.Setenv("FORGE_SSH_PUBLIC_ADDR", "git.example.com:2222")
-	t.Setenv("FORGE_HTTP_PUBLIC_URL", "https://git.example.com/")
-	t.Setenv("FORGE_ANONYMOUS_READ", "false")
-	t.Setenv("FORGE_CI_STALE_SECONDS", "30")
-	t.Setenv("FORGE_SSH_IDLE_TIMEOUT", "600")
+	t.Setenv("FRG_SSH_LISTEN", ":2222")
+	t.Setenv("FRG_HTTP_LISTEN", ":8080")
+	t.Setenv("FRG_SSH_PUBLIC_ADDR", "git.example.com:2222")
+	t.Setenv("FRG_HTTP_PUBLIC_URL", "https://git.example.com/")
+	t.Setenv("FRG_ANONYMOUS_READ", "false")
+	t.Setenv("FRG_CI_STALE_SECONDS", "30")
+	t.Setenv("FRG_SSH_IDLE_TIMEOUT", "600")
 	c, err := Load("")
 	if err != nil {
 		t.Fatal(err)
@@ -24,10 +24,10 @@ func TestEnvOverrides(t *testing.T) {
 }
 
 func TestEnvBadValues(t *testing.T) {
-	t.Setenv("FORGE_ANONYMOUS_READ", "nope")
-	t.Setenv("FORGE_CI_MAX_ARTIFACT_MB", "lots")
+	t.Setenv("FRG_ANONYMOUS_READ", "nope")
+	t.Setenv("FRG_CI_MAX_ARTIFACT_MB", "lots")
 	_, err := Load("")
-	if err == nil || !strings.Contains(err.Error(), "FORGE_ANONYMOUS_READ") || !strings.Contains(err.Error(), "FORGE_CI_MAX_ARTIFACT_MB") {
+	if err == nil || !strings.Contains(err.Error(), "FRG_ANONYMOUS_READ") || !strings.Contains(err.Error(), "FRG_CI_MAX_ARTIFACT_MB") {
 		t.Fatalf("want both bad values reported, got %v", err)
 	}
 }

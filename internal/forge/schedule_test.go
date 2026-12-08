@@ -6,9 +6,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/config"
-	"github.com/cooperspencer/forge/internal/gitx"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/config"
+	"github.com/cooperspencer/frg/internal/gitx"
+	"github.com/cooperspencer/frg/internal/store"
 	"github.com/rs/zerolog"
 )
 
@@ -34,7 +34,7 @@ func TestRunSchedulesSkipsPullMirrorWithoutRunCI(t *testing.T) {
 		t.Fatal(err)
 	}
 	pipe := []byte("name: every-min\non:\n  schedule:\n    - \"* * * * *\"\njobs:\n  t:\n    image: alpine:3\n    steps: [\"echo hi\"]\n")
-	if _, err := f.Git(r).WriteFiles(ctx, r.DefaultBranch, map[string][]byte{".forge.yml": pipe}, "add schedule", gitx.Signature{Name: "admin", Email: "admin@forge"}, ""); err != nil {
+	if _, err := f.Git(r).WriteFiles(ctx, r.DefaultBranch, map[string][]byte{".frg.yml": pipe}, "add schedule", gitx.Signature{Name: "admin", Email: "admin@forge"}, ""); err != nil {
 		t.Fatal(err)
 	}
 

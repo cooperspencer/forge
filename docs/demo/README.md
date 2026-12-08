@@ -9,7 +9,7 @@ docs/demo/record.sh tour       # just tour.tape
 KEEP=1 docs/demo/record.sh     # seed, then keep the demo server running
 ```
 
-`record.sh` builds forge and starts a throwaway server plus a CI runner in a temp
+`record.sh` builds frg and starts a throwaway server plus a CI runner in a temp
 directory (ports 23251/23252, override with `SSH_PORT`/`HTTP_PORT`). Then it fills the
 server with demo data through the SSH CLI: users alice and bob with their own new SSH keys,
 an `acme` org, repositories with commits, issues, a board, pull requests, a wiki, a release

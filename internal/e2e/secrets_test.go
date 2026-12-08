@@ -9,10 +9,10 @@ import (
 	"path/filepath"
 	"testing"
 
-	"github.com/cooperspencer/forge/internal/config"
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/secretbox"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/config"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/secretbox"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 func openForge(t *testing.T, cfg *config.Config) *forge.Forge {
@@ -26,7 +26,7 @@ func openForge(t *testing.T, cfg *config.Config) *forge.Forge {
 
 // dbContains reports whether the raw database files contain b.
 func dbContains(t *testing.T, cfg *config.Config, b string) bool {
-	for _, p := range []string{"forge.db", "forge.db-wal"} {
+	for _, p := range []string{"frg.db", "frg.db-wal"} {
 		data, _ := os.ReadFile(cfg.Path(p))
 		if bytes.Contains(data, []byte(b)) {
 			return true

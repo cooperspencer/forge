@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // Generic packages: arbitrary files addressed by owner/name/version/filename.
@@ -55,7 +55,7 @@ func (s *Server) genericHandler(fn genericFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		a, err := s.pkgActor(r)
 		if err != nil {
-			w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
+			w.Header().Set("WWW-Authenticate", `Basic realm="frg"`)
 			writeErr(w, fmt.Errorf("%w: %v", errUnauthorized, err))
 			return
 		}
@@ -75,7 +75,7 @@ func (s *Server) genericHandler(fn genericFunc) http.HandlerFunc {
 		if lvl < need {
 			switch {
 			case anonymous(a):
-				w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
+				w.Header().Set("WWW-Authenticate", `Basic realm="frg"`)
 				writeErr(w, errUnauthorized)
 			case lvl >= store.AccessRead || need == store.AccessWrite:
 				writeErr(w, forge.ErrForbidden)

@@ -8,8 +8,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/protect"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/protect"
 )
 
 // TestCreateRefs: branches and tags created from the forge (TUI, CLI, API).

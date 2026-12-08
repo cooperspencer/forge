@@ -10,8 +10,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/gitx"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/gitx"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // Wiki: every repository can have a wiki, stored as Markdown files in a

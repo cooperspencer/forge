@@ -34,8 +34,8 @@ func parse(t *testing.T, args ...string) (*cli, string, error) {
 }
 
 func TestCommandLine(t *testing.T) {
-	c, cmd, err := parse(t, "serve", "-c", "/etc/forge/forge.yaml", "-debug")
-	if err != nil || cmd != "serve" || c.Serve.Config != "/etc/forge/forge.yaml" || !c.Serve.Debug {
+	c, cmd, err := parse(t, "serve", "-c", "/etc/frg/frg.yaml", "-debug")
+	if err != nil || cmd != "serve" || c.Serve.Config != "/etc/frg/frg.yaml" || !c.Serve.Debug {
 		t.Errorf("serve: %v %q %+v", err, cmd, c.Serve)
 	}
 	// the flag package's single-dash long flags still work, as does --flag=value
@@ -62,14 +62,14 @@ func TestCommandLine(t *testing.T) {
 		t.Errorf("hook: %v %q", err, cmd)
 	}
 	for _, args := range [][]string{{}, {"help"}, {"--help"}} {
-		if _, out, _ := parse(t, args...); !strings.Contains(out, "Usage: forge <command>") || !strings.Contains(out, "runner") || strings.Contains(out, "hook") {
+		if _, out, _ := parse(t, args...); !strings.Contains(out, "Usage: frg <command>") || !strings.Contains(out, "runner") || strings.Contains(out, "hook") {
 			t.Errorf("help for %v:\n%s", args, out)
 		}
 	}
-	if _, out, _ := parse(t, "help", "serve"); !strings.Contains(out, "Usage: forge serve") || !strings.Contains(out, "FORGE_DATA_DIR") {
+	if _, out, _ := parse(t, "help", "serve"); !strings.Contains(out, "Usage: frg serve") || !strings.Contains(out, "FRG_DATA_DIR") {
 		t.Errorf("help serve:\n%s", out)
 	}
-	if _, out, _ := parse(t, "--version"); !strings.Contains(out, "forge "+version) {
+	if _, out, _ := parse(t, "--version"); !strings.Contains(out, "frg "+version) {
 		t.Errorf("--version: %q", out)
 	}
 	if _, _, err := parse(t, "frobnicate"); err == nil {
@@ -78,10 +78,10 @@ func TestCommandLine(t *testing.T) {
 }
 
 func TestRunnerEnv(t *testing.T) {
-	t.Setenv("FORGE_RUNNER_SERVER", "https://forge.example")
-	t.Setenv("FORGE_RUNNER_CONCURRENCY", "3")
-	t.Setenv("FORGE_RUNNER_EXECUTOR", "shell")
-	t.Setenv("FORGE_LOG_FORMAT", "json")
+	t.Setenv("FRG_RUNNER_SERVER", "https://forge.example")
+	t.Setenv("FRG_RUNNER_CONCURRENCY", "3")
+	t.Setenv("FRG_RUNNER_EXECUTOR", "shell")
+	t.Setenv("FRG_LOG_FORMAT", "json")
 	c, _, err := parse(t, "runner", "--token", "fgr_x")
 	if err != nil || c.Runner.Server != "https://forge.example" || c.Runner.Concurrency != 3 || c.Runner.Executor != "shell" || c.Runner.LogFormat != "json" {
 		t.Errorf("runner from env: %v %+v", err, c.Runner)
@@ -90,9 +90,9 @@ func TestRunnerEnv(t *testing.T) {
 	if c, _, _ := parse(t, "runner", "--server", "http://flag"); c.Runner.Server != "http://flag" {
 		t.Errorf("flag over env: %q", c.Runner.Server)
 	}
-	t.Setenv("FORGE_RUNNER_CONCURRENCY", "lots")
+	t.Setenv("FRG_RUNNER_CONCURRENCY", "lots")
 	if _, _, err := parse(t, "runner"); err == nil {
-		t.Error("FORGE_RUNNER_CONCURRENCY=lots accepted")
+		t.Error("FRG_RUNNER_CONCURRENCY=lots accepted")
 	}
 }
 

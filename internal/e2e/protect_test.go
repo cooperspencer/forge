@@ -10,9 +10,9 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cooperspencer/forge/internal/protect"
-	"github.com/cooperspencer/forge/internal/sshd"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/protect"
+	"github.com/cooperspencer/frg/internal/sshd"
+	"github.com/cooperspencer/frg/internal/store"
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -59,7 +59,7 @@ func TestBranchProtection(t *testing.T) {
 	}
 
 	git(t, work, "init", "-q", "-b", "main")
-	os.WriteFile(filepath.Join(work, ".forge.yml"), []byte("name: ci\non: {push: {}}\njobs:\n  t: {image: alpine, steps: [\"true\"]}\n"), 0o644)
+	os.WriteFile(filepath.Join(work, ".frg.yml"), []byte("name: ci\non: {push: {}}\njobs:\n  t: {image: alpine, steps: [\"true\"]}\n"), 0o644)
 	commit("one")
 	if out, err := push(admin, "main", "main:release/1"); err != nil {
 		t.Fatalf("initial push: %v\n%s", err, out)

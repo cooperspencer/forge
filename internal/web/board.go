@@ -3,7 +3,7 @@ package web
 import (
 	"net/http"
 
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // ---------------------------------------------------------------- kanban board

@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/cooperspencer/forge/internal/tui"
+	"github.com/cooperspencer/frg/internal/tui"
 )
 
 type themeCmd struct {

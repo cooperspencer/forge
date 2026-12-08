@@ -14,9 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/ci"
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/ci"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // reg is a minimal OCI distribution client.
@@ -271,7 +271,7 @@ func TestJobTokenPackages(t *testing.T) {
 		return j.ID, j.Attempt, run.ID
 	}
 	put := func(jobID int64, attempt int, path string) int {
-		c := &reg{t: t, base: e.srv.URL, user: "forge-job", pass: f.JobToken(jobID, attempt)}
+		c := &reg{t: t, base: e.srv.URL, user: "frg-job", pass: f.JobToken(jobID, attempt)}
 		resp, _ := c.do("PUT", path, []byte("data"), nil)
 		return resp.StatusCode
 	}

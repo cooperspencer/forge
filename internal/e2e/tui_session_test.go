@@ -11,8 +11,8 @@ import (
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/cooperspencer/forge/internal/store"
-	"github.com/cooperspencer/forge/internal/tui"
+	"github.com/cooperspencer/frg/internal/store"
+	"github.com/cooperspencer/frg/internal/tui"
 	gossh "golang.org/x/crypto/ssh"
 )
 

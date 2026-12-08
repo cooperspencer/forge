@@ -5,8 +5,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/heatmap"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/heatmap"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 type activityCmd struct {

@@ -6,11 +6,11 @@ import (
 	"strings"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/cooperspencer/forge/internal/ci"
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/gitx"
-	"github.com/cooperspencer/forge/internal/protect"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/ci"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/gitx"
+	"github.com/cooperspencer/frg/internal/protect"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 type repoState struct {
@@ -702,7 +702,7 @@ func (s *repoState) pipelinesTab() *Tab {
 	t := &Tab{Name: "Pipelines", List: NewList(st, Column{Title: "", Width: 1}, Column{Title: "RUN", Width: 6}, Column{Title: "PIPELINE", Flex: 1}, Column{Title: "JOBS", Width: 12},
 		Column{Title: "TRIGGER", Width: 18}, Column{Title: "REF", Flex: 1}, Column{Title: "SHA", Width: 8, HideBelow: 110}, Column{Title: "DURATION", Width: 8, Right: true},
 		Column{Title: "CREATED", Width: 10, Right: true, HideBelow: 96})}
-	t.List.Empty = "No pipeline runs. Add a .forge.yml (or .forge/pipelines/*.yml) and push."
+	t.List.Empty = "No pipeline runs. Add a .frg.yml (or .frg/pipelines/*.yml) and push."
 	t.Load = func() []Row {
 		runs, _ := f.Store.Runs(c, s.repo.ID, 300)
 		var rows []Row

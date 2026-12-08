@@ -17,9 +17,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/config"
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/sshd"
+	"github.com/cooperspencer/frg/internal/config"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/sshd"
 	gossh "golang.org/x/crypto/ssh"
 )
 

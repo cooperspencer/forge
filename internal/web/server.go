@@ -18,9 +18,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/gitx"
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/gitx"
+	"github.com/cooperspencer/frg/internal/store"
 	"github.com/rs/zerolog"
 )
 
@@ -84,7 +84,7 @@ type principal struct {
 
 // authenticate accepts `Authorization: Bearer <token>` or HTTP Basic with the
 // token as password (what git clients send). Job clone tokens use the
-// username "forge-job".
+// username "frg-job".
 func (s *Server) authenticate(r *http.Request) (principal, error) {
 	var tok, user string
 	if h := r.Header.Get("Authorization"); strings.HasPrefix(h, "Bearer ") {
@@ -95,7 +95,7 @@ func (s *Server) authenticate(r *http.Request) (principal, error) {
 	if tok == "" {
 		return principal{}, nil
 	}
-	if user == "forge-job" {
+	if user == "frg-job" || user == "forge-job" { // forge-job: the name before the rename
 		if id, attempt, ok := s.F.VerifyJobToken(tok); ok {
 			return principal{jobID: id, jobAttempt: attempt}, nil
 		}
@@ -149,7 +149,7 @@ func (s *Server) serveGit(w http.ResponseWriter, r *http.Request, full, rest str
 	ctx := r.Context()
 	pr, err := s.authenticate(r)
 	if err != nil {
-		w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
+		w.Header().Set("WWW-Authenticate", `Basic realm="frg"`)
 		http.Error(w, err.Error(), http.StatusUnauthorized)
 		return
 	}
@@ -182,7 +182,7 @@ func (s *Server) serveGit(w http.ResponseWriter, r *http.Request, full, rest str
 			return
 		}
 		if pr.user == nil && pr.jobID == 0 {
-			w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
+			w.Header().Set("WWW-Authenticate", `Basic realm="frg"`)
 			http.Error(w, "authentication required", http.StatusUnauthorized)
 			return
 		}
@@ -351,7 +351,7 @@ func (s *Server) api(scopes string, fn apiFunc) http.HandlerFunc {
 			return
 		}
 		if pr.user == nil && !s.F.Cfg.AnonymousRead {
-			w.Header().Set("WWW-Authenticate", `Basic realm="forge"`)
+			w.Header().Set("WWW-Authenticate", `Basic realm="frg"`)
 			writeErr(w, errUnauthorized)
 			return
 		}

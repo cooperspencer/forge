@@ -1,4 +1,4 @@
-# forge's own pipeline — dogfooding.
+# frg's own pipeline — dogfooding.
 name: ci
 on:
   push: {branches: [main], tags: ["v*"]}
@@ -18,5 +18,5 @@ jobs:
     matrix:
       goarch: [amd64, arm64]
     steps:
-      - CGO_ENABLED=0 GOARCH=${{ matrix.goarch }} go build -trimpath -o dist/forge-linux-${{ matrix.goarch }} ./cmd/forge
+      - CGO_ENABLED=0 GOARCH=${{ matrix.goarch }} go build -trimpath -o dist/frg-linux-${{ matrix.goarch }} ./cmd/frg
     artifacts: ["dist/*"]

@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/ci"
+	"github.com/cooperspencer/frg/internal/ci"
 )
 
 // executor runs job steps in some environment.
@@ -103,7 +103,7 @@ func partitionEnv(env map[string]string) (single, multi map[string]string, err e
 // writeEnvFile writes single-line KEY=VALUE entries to a private (0600) temp
 // file for `docker run --env-file`, keeping secrets out of argv and host env.
 func writeEnvFile(env map[string]string) (string, error) {
-	f, err := os.CreateTemp("", "forge-env-*")
+	f, err := os.CreateTemp("", "frg-env-*")
 	if err != nil {
 		return "", err
 	}
@@ -162,7 +162,7 @@ func (d *dockerExecutor) Start(ctx context.Context, out io.Writer) error {
 			return fmt.Errorf("pull %s: %w", d.image, err)
 		}
 	}
-	args := []string{"run", "-d", "--name", d.name, "--label", "forge.job=1",
+	args := []string{"run", "-d", "--name", d.name, "--label", "frg.job=1",
 		"--security-opt=no-new-privileges:true", "--cap-drop=ALL",
 		"-v", d.ws + ":/workspace", "-w", "/workspace", "--entrypoint", "sh"}
 	pids := d.pidsLimit
@@ -254,7 +254,7 @@ func (s *shellExecutor) Exec(ctx context.Context, script string, out io.Writer) 
 	c := exec.CommandContext(ctx, "sh", "-e", "-c", script)
 	c.Dir = s.dir
 	c.Env = append(hostEnv(), envList(s.env, true)...)
-	c.Env = append(c.Env, "FORGE_WORKSPACE="+s.dir)
+	c.Env = append(c.Env, "FRG_WORKSPACE="+s.dir, "FORGE_WORKSPACE="+s.dir)
 	c.Stdout, c.Stderr = out, out
 	killTree(c) // cancellation also kills children (sleep, make, …)
 	c.WaitDelay = 5 * time.Second
@@ -266,7 +266,8 @@ func (s *shellExecutor) Exec(ctx context.Context, script string, out io.Writer) 
 func hostEnv() []string {
 	var out []string
 	for _, kv := range os.Environ() {
-		if strings.HasPrefix(kv, "FORGE_RUNNER_") || strings.HasPrefix(kv, "FORGE_SECRET_") {
+		if strings.HasPrefix(kv, "FRG_RUNNER_") || strings.HasPrefix(kv, "FRG_SECRET_") ||
+			strings.HasPrefix(kv, "FORGE_RUNNER_") || strings.HasPrefix(kv, "FORGE_SECRET_") {
 			continue
 		}
 		out = append(out, kv)

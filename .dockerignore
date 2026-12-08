@@ -4,8 +4,10 @@
 bin/
 dist/
 data/
+frg.yaml
 forge.yaml
 deploy/.env
 *.db
 *.log
+/frg
 /forge

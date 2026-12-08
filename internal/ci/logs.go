@@ -10,7 +10,7 @@ import (
 // DefaultMaxLogBytes caps a single job's persisted log file.
 const DefaultMaxLogBytes int64 = 16 << 20
 
-const logTruncatedNotice = "\n[forge] log truncated at size limit\n"
+const logTruncatedNotice = "\n[frg] log truncated at size limit\n"
 
 // LogStore persists job logs as plain files and fans out appended chunks to
 // live subscribers (TUI sessions, API streams).

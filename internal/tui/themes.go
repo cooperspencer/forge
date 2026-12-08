@@ -5,7 +5,7 @@ import (
 	"strings"
 
 	"github.com/charmbracelet/lipgloss"
-	"github.com/cooperspencer/forge/internal/heatmap"
+	"github.com/cooperspencer/frg/internal/heatmap"
 )
 
 // Theme is a session's colour palette. The default theme adapts to the
@@ -33,9 +33,9 @@ type Theme struct {
 	DiffAddBg, DiffDelBg                           lipgloss.TerminalColor
 }
 
-// DefaultTheme is forge's own palette, adapting to light and dark terminals.
+// DefaultTheme is frg's own palette, adapting to light and dark terminals.
 var DefaultTheme = &Theme{
-	Name: "default", Desc: "forge's own, follows your terminal's light or dark background", Dark: true,
+	Name: "default", Desc: "frg's own, follows your terminal's light or dark background", Dark: true,
 	Accent:   lipgloss.AdaptiveColor{Light: "#6D28D9", Dark: "#A78BFA"},
 	Accent2:  lipgloss.AdaptiveColor{Light: "#0E7490", Dark: "#67E8F9"},
 	Text:     lipgloss.AdaptiveColor{Light: "#1F2937", Dark: "#E5E7EB"},

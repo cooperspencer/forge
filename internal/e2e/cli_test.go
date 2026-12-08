@@ -8,7 +8,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cooperspencer/forge/internal/sshd"
+	"github.com/cooperspencer/frg/internal/sshd"
 )
 
 // TestCLI runs SSH CLI commands in-process (as the SSH server does), in the
@@ -171,7 +171,7 @@ func TestCLI(t *testing.T) {
 	}
 	ok("(disabled)", "runner", "list")
 	ok("admin (admin)", "whoami")
-	ok("forge", "version")
+	ok("frg", "version")
 
 	// help, usage and errors
 	ok("repo create <name>", "help")

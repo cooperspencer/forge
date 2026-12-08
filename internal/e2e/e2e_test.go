@@ -17,12 +17,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/cooperspencer/forge/internal/config"
-	"github.com/cooperspencer/forge/internal/forge"
-	"github.com/cooperspencer/forge/internal/logging"
-	"github.com/cooperspencer/forge/internal/runner"
-	"github.com/cooperspencer/forge/internal/store"
-	"github.com/cooperspencer/forge/internal/web"
+	"github.com/cooperspencer/frg/internal/config"
+	"github.com/cooperspencer/frg/internal/forge"
+	"github.com/cooperspencer/frg/internal/logging"
+	"github.com/cooperspencer/frg/internal/runner"
+	"github.com/cooperspencer/frg/internal/store"
+	"github.com/cooperspencer/frg/internal/web"
 )
 
 type env struct {
@@ -164,7 +164,7 @@ jobs:
       - name: build
         run: |
           mkdir -p out
-          echo "$GREETING from $FORGE_REPO@$FORGE_SHA" > out/result.txt
+          echo "$GREETING from $FRG_REPO@$FRG_SHA" > out/result.txt
           echo built
     artifacts: [out/result.txt, out]
   test:
@@ -204,7 +204,7 @@ func TestEndToEnd(t *testing.T) {
 			t.Fatalf("PUT %s: %d", path, c)
 		}
 	}
-	if c := e.api("PUT", "/api/v1/repos/admin/demo/secrets/FORGE_X", map[string]any{"value": "x"}, nil); c != 400 {
+	if c := e.api("PUT", "/api/v1/repos/admin/demo/secrets/FRG_X", map[string]any{"value": "x"}, nil); c != 400 {
 		t.Errorf("reserved secret name accepted: %d", c)
 	}
 	var listed []map[string]any
@@ -218,7 +218,7 @@ func TestEndToEnd(t *testing.T) {
 	// push a commit over smart HTTP using the token as password
 	work := t.TempDir()
 	git(t, work, "init", "-q", "-b", "main")
-	os.WriteFile(filepath.Join(work, ".forge.yml"), []byte(pipeline), 0o644)
+	os.WriteFile(filepath.Join(work, ".frg.yml"), []byte(pipeline), 0o644)
 	os.WriteFile(filepath.Join(work, "README.md"), []byte("# demo\n"), 0o644)
 	git(t, work, "add", ".")
 	git(t, work, "commit", "-q", "-m", "initial")
@@ -342,8 +342,8 @@ func TestCancelAndRerun(t *testing.T) {
 
 	work := t.TempDir()
 	git(t, work, "init", "-q", "-b", "main")
-	os.MkdirAll(filepath.Join(work, ".forge/pipelines"), 0o755)
-	os.WriteFile(filepath.Join(work, ".forge/pipelines/slow.yml"), []byte(`
+	os.MkdirAll(filepath.Join(work, ".frg/pipelines"), 0o755)
+	os.WriteFile(filepath.Join(work, ".frg/pipelines/slow.yml"), []byte(`
 on: {manual: true}
 jobs:
   wait:
@@ -354,7 +354,7 @@ jobs:
     needs: [wait]
     steps: ["echo never"]
 `), 0o644)
-	os.WriteFile(filepath.Join(work, ".forge/pipelines/broken.yml"), []byte("jobs:\n  x:\n    steps: [echo]\n"), 0o644)
+	os.WriteFile(filepath.Join(work, ".frg/pipelines/broken.yml"), []byte("jobs:\n  x:\n    steps: [echo]\n"), 0o644)
 	git(t, work, "add", ".")
 	git(t, work, "commit", "-q", "-m", "slow")
 	remote := strings.Replace(e.srv.URL, "http://", "http://admin:"+e.token+"@", 1) + "/admin/slow.git"

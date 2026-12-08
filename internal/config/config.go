@@ -1,5 +1,5 @@
 // Package config loads server configuration from a YAML file with
-// environment-variable overrides (FORGE_*).
+// environment-variable overrides (FRG_*).
 package config
 
 import (
@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/cooperspencer/forge/internal/logging"
+	"github.com/cooperspencer/frg/internal/logging"
 	"gopkg.in/yaml.v3"
 )
 
@@ -53,7 +53,7 @@ type Config struct {
 	// SecretKeyFile holds the key that encrypts CI secrets in the database.
 	// Keep it outside data_dir (and out of backups of it) so a copied database
 	// or backup does not reveal secrets. Defaults to <data_dir>/secret.key.
-	// FORGE_SECRET_KEY (the key itself) takes precedence over the file.
+	// FRG_SECRET_KEY (the key itself) takes precedence over the file.
 	SecretKeyFile string `yaml:"secret_key_file"`
 	SecretKey     string `yaml:"-"`
 
@@ -97,7 +97,7 @@ type Config struct {
 }
 
 func Default() *Config {
-	c := &Config{Name: "Forge", DataDir: "./data", AnonymousRead: true, InitialAdminName: "admin"}
+	c := &Config{Name: "frg", DataDir: "./data", AnonymousRead: true, InitialAdminName: "admin"}
 	c.SSH.Listen = ":23231"
 	c.SSH.PublicAddr = "localhost:23231"
 	c.HTTP.Listen = ":23232"
@@ -131,18 +131,18 @@ func Load(path string) (*Config, error) {
 			*dst = v
 		}
 	}
-	env("FORGE_NAME", &c.Name)
-	env("FORGE_THEME", &c.Theme)
-	env("FORGE_DATA_DIR", &c.DataDir)
-	env("FORGE_SSH_LISTEN", &c.SSH.Listen)
-	env("FORGE_SSH_PUBLIC_ADDR", &c.SSH.PublicAddr)
-	env("FORGE_HTTP_LISTEN", &c.HTTP.Listen)
-	env("FORGE_HTTP_PUBLIC_URL", &c.HTTP.PublicURL)
-	env("FORGE_LOG_FORMAT", &c.Log.Format)
-	env("FORGE_LOG_LEVEL", &c.Log.Level)
-	env("FORGE_SECRET_KEY_FILE", &c.SecretKeyFile)
-	env("FORGE_SECRET_KEY", &c.SecretKey)
-	env("FORGE_INITIAL_ADMIN_NAME", &c.InitialAdminName)
+	env("FRG_NAME", &c.Name)
+	env("FRG_THEME", &c.Theme)
+	env("FRG_DATA_DIR", &c.DataDir)
+	env("FRG_SSH_LISTEN", &c.SSH.Listen)
+	env("FRG_SSH_PUBLIC_ADDR", &c.SSH.PublicAddr)
+	env("FRG_HTTP_LISTEN", &c.HTTP.Listen)
+	env("FRG_HTTP_PUBLIC_URL", &c.HTTP.PublicURL)
+	env("FRG_LOG_FORMAT", &c.Log.Format)
+	env("FRG_LOG_LEVEL", &c.Log.Level)
+	env("FRG_SECRET_KEY_FILE", &c.SecretKeyFile)
+	env("FRG_SECRET_KEY", &c.SecretKey)
+	env("FRG_INITIAL_ADMIN_NAME", &c.InitialAdminName)
 	var bad []string
 	envBool := func(k string, dst *bool) {
 		if v := os.Getenv(k); v != "" {
@@ -164,21 +164,21 @@ func Load(path string) (*Config, error) {
 			*dst = n
 		}
 	}
-	envBool("FORGE_ALLOW_REGISTRATION", &c.AllowRegistration)
-	envBool("FORGE_ANONYMOUS_READ", &c.AnonymousRead)
-	envBool("FORGE_PACKAGES_ENABLED", &c.Packages.Enabled)
-	envInt("FORGE_PACKAGES_MAX_BLOB_MB", &c.Packages.MaxBlobMB)
-	envInt("FORGE_SSH_IDLE_TIMEOUT", &c.SSH.IdleTimeout)
-	envInt("FORGE_CI_STALE_SECONDS", &c.CI.StaleSeconds)
-	envInt("FORGE_CI_MAX_ARTIFACT_MB", &c.CI.MaxArtifactMB)
-	envInt("FORGE_CI_MAX_LOG_MB", &c.CI.MaxLogMB)
-	envInt("FORGE_LFS_MAX_OBJECT_MB", &c.LFS.MaxObjectMB)
-	envBool("FORGE_MIRROR_ALLOW_LOOPBACK", &c.Mirror.AllowLoopback)
-	envBool("FORGE_MIRROR_ALLOW_PRIVATE", &c.Mirror.AllowPrivate)
+	envBool("FRG_ALLOW_REGISTRATION", &c.AllowRegistration)
+	envBool("FRG_ANONYMOUS_READ", &c.AnonymousRead)
+	envBool("FRG_PACKAGES_ENABLED", &c.Packages.Enabled)
+	envInt("FRG_PACKAGES_MAX_BLOB_MB", &c.Packages.MaxBlobMB)
+	envInt("FRG_SSH_IDLE_TIMEOUT", &c.SSH.IdleTimeout)
+	envInt("FRG_CI_STALE_SECONDS", &c.CI.StaleSeconds)
+	envInt("FRG_CI_MAX_ARTIFACT_MB", &c.CI.MaxArtifactMB)
+	envInt("FRG_CI_MAX_LOG_MB", &c.CI.MaxLogMB)
+	envInt("FRG_LFS_MAX_OBJECT_MB", &c.LFS.MaxObjectMB)
+	envBool("FRG_MIRROR_ALLOW_LOOPBACK", &c.Mirror.AllowLoopback)
+	envBool("FRG_MIRROR_ALLOW_PRIVATE", &c.Mirror.AllowPrivate)
 	if len(bad) > 0 {
 		return nil, fmt.Errorf("environment: %s", strings.Join(bad, "; "))
 	}
-	if v := os.Getenv("FORGE_INITIAL_ADMIN_KEYS"); v != "" {
+	if v := os.Getenv("FRG_INITIAL_ADMIN_KEYS"); v != "" {
 		for _, k := range strings.Split(v, "\n") {
 			if k = strings.TrimSpace(k); k != "" {
 				c.InitialAdminKeys = append(c.InitialAdminKeys, k)
@@ -233,8 +233,8 @@ func (c *Config) SSHCommand() string {
 	return fmt.Sprintf("ssh -p %s %s", port, host)
 }
 
-const Example = `# forge.yaml — all keys optional
-name: Forge
+const Example = `# frg.yaml — all keys optional
+name: frg
 # TUI colour theme for users who haven't picked one (T in the TUI, or
 # ssh host theme): default, catppuccin-mocha, nord, onedark, monokai-pro, …
 theme: default
@@ -255,9 +255,9 @@ initial_admin_keys:
   - "ssh-ed25519 AAAA... you@laptop"
 initial_admin_name: admin   # rename later with: ssh host user rename NEW
 # Key that encrypts CI secrets at rest; keep it outside data_dir.
-# Create with: openssl rand -base64 32 > /etc/forge/secret.key && chmod 600 /etc/forge/secret.key
-# Default: <data_dir>/secret.key. FORGE_SECRET_KEY overrides with the key itself.
-# secret_key_file: /etc/forge/secret.key
+# Create with: openssl rand -base64 32 > /etc/frg/secret.key && chmod 600 /etc/frg/secret.key
+# Default: <data_dir>/secret.key. FRG_SECRET_KEY overrides with the key itself.
+# secret_key_file: /etc/frg/secret.key
 packages:
   enabled: true          # container registry at /v2/, generic files at /api/packages/
   max_blob_mb: 2048      # largest package blob or generic file accepted (0 = no limit)

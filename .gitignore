@@ -1,6 +1,8 @@
 /bin/
 /data/
-/forge
-forge.yaml
+/frg
+frg.yaml
 /dist/
 /deploy/.env
+/forge
+forge.yaml

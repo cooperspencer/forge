@@ -15,7 +15,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/cooperspencer/forge/internal/sshd"
+	"github.com/cooperspencer/frg/internal/sshd"
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -115,7 +115,7 @@ func TestLFS(t *testing.T) {
 		return req("GET", a.Href, a.Header["Authorization"], nil)
 	}
 
-	big := bytes.Repeat([]byte("forge lfs test data\n"), 5000)
+	big := bytes.Repeat([]byte("frg lfs test data\n"), 5000)
 	if e.api("POST", "/api/v1/repos", map[string]any{"name": "assets"}, nil) != 201 {
 		t.Fatal("create repo")
 	}

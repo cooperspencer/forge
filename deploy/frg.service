@@ -1,0 +1,20 @@
+# /etc/systemd/system/frg.service
+[Unit]
+Description=frg git server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=frg
+Group=frg
+WorkingDirectory=/var/lib/frg
+ExecStart=/usr/local/bin/frg serve -c /etc/frg/frg.yaml
+Restart=on-failure
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/frg
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

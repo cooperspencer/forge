@@ -45,7 +45,7 @@ func TestHighlightDetection(t *testing.T) {
 	st := stylesFor(termenv.TrueColor)
 	for name, code := range map[string]string{
 		"Dockerfile":    "FROM alpine\nRUN echo hi\n",
-		".forge.yml":    "jobs:\n  a: {image: alpine}\n",
+		".frg.yml":      "jobs:\n  a: {image: alpine}\n",
 		"script":        "#!/bin/sh\necho hi\n",
 		"main.py":       "def f():\n    return 1\n",
 		"README.md":     "# Title\n\nsome *text*\n",

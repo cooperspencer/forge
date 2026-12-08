@@ -6,7 +6,7 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/cooperspencer/forge/internal/store"
+	"github.com/cooperspencer/frg/internal/store"
 )
 
 // Kanban board: every repository has ordered columns (default "To do",
