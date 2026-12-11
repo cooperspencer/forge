@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cooperspencer/frg/internal/store"
 )
@@ -63,7 +63,7 @@ func (s *Styles) StatusBadge(status string) string {
 		label = status
 	}
 	icon := ansi.Strip(s.StatusIcon(status))
-	return s.r.NewStyle().Bold(true).Foreground(fg).Background(bg).Padding(0, 1).Render(icon + " " + label)
+	return lipgloss.NewStyle().Bold(true).Foreground(s.col(fg)).Background(s.col(bg)).Padding(0, 1).Render(icon + " " + label)
 }
 
 // Trigger renders the event that started a run with its own marker and colour.
@@ -81,7 +81,7 @@ func (s *Styles) Trigger(kind string) string {
 	case "schedule":
 		icon, c = "◷", s.th.Teal
 	}
-	return s.r.NewStyle().Foreground(c).Render(icon + " " + kind)
+	return lipgloss.NewStyle().Foreground(s.col(c)).Render(icon + " " + kind)
 }
 
 // JobName colours a job name by its status: failures stand out, skipped and

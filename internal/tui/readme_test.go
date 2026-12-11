@@ -4,12 +4,11 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cooperspencer/frg/internal/gitx"
-	"github.com/muesli/termenv"
 )
 
 func TestPickReadme(t *testing.T) {
@@ -40,7 +39,7 @@ func TestPickReadme(t *testing.T) {
 // TestTabBelow: a tab with content below its list shrinks the list to its
 // rows, keeps the page height, and cuts long content with a hint.
 func TestTabBelow(t *testing.T) {
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	ctx := &Ctx{St: st}
 	readme := ""
 	tab := &Tab{Name: "Code", List: NewList(st, Column{Title: "NAME", Flex: 1})}
@@ -94,14 +93,14 @@ func TestTabBelow(t *testing.T) {
 // TestListFilterMessages: a filter that hides every row says so (not the
 // list's "nothing here" text), and ClearFilter brings the rows back.
 func TestListFilterMessages(t *testing.T) {
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	l := NewList(st, Column{Title: "NAME", Flex: 1})
 	l.Empty = "Nothing here yet."
 	l.SetSize(60, 5)
 	l.SetRows([]Row{{Cols: []string{"invoice.go"}}})
-	l.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'/'}})
+	l.Update(tea.KeyPressMsg{Code: '/', Text: "/"})
 	for _, r := range "internal" {
-		l.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		l.Update(tea.KeyPressMsg{Code: r, Text: string(r)})
 	}
 	if v := ansi.Strip(l.View()); !strings.Contains(v, "No matches for “internal”") {
 		t.Errorf("filter hiding everything:\n%s", v)

@@ -2,11 +2,36 @@ package tui
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/cooperspencer/frg/internal/heatmap"
 )
+
+// themeColor is either a fixed colour or a light/dark pair that resolves
+// against the session's background.
+type themeColor struct {
+	Light, Dark color.Color
+}
+
+func fixedColor(hex string) themeColor {
+	c := lipgloss.Color(hex)
+	return themeColor{Light: c, Dark: c}
+}
+
+func adaptiveColor(light, dark string) themeColor {
+	return themeColor{Light: lipgloss.Color(light), Dark: lipgloss.Color(dark)}
+}
+
+func (c themeColor) resolve(dark bool) color.Color {
+	if dark {
+		return c.Dark
+	}
+	return c.Light
+}
+
+func (c themeColor) isZero() bool { return c.Light == nil && c.Dark == nil }
 
 // Theme is a session's colour palette. The default theme adapts to the
 // terminal's background; the others are fixed palettes of popular editor
@@ -16,60 +41,60 @@ type Theme struct {
 	Desc string
 	Dark bool // meant for a dark background
 
-	// Bg is the background painted behind the whole TUI; nil (the default
+	// Bg is the background painted behind the whole TUI; zero (the default
 	// theme) leaves the terminal's own.
-	Bg lipgloss.TerminalColor
+	Bg themeColor
 
-	Accent, Accent2, Text, Subtle, Faint, Border lipgloss.TerminalColor
-	SelBg, SelBg2, Bar                           lipgloss.TerminalColor
-	Green, Red, Yellow, Blue, Pink, Teal         lipgloss.TerminalColor
-	OnAccent                                     lipgloss.TerminalColor // text on the accent (brand, badges)
-	OnColor                                      lipgloss.TerminalColor // text on status and lane colours
-	Heat                                         [heatmap.Levels]lipgloss.TerminalColor
+	Accent, Accent2, Text, Subtle, Faint, Border themeColor
+	SelBg, SelBg2, Bar                           themeColor
+	Green, Red, Yellow, Blue, Pink, Teal         themeColor
+	OnAccent                                     themeColor // text on the accent (brand, badges)
+	OnColor                                      themeColor // text on status and lane colours
+	Heat                                         [heatmap.Levels]themeColor
 
 	// syntax highlighting and diffs
-	SynKeyword, SynString, SynComment, SynConstant lipgloss.TerminalColor
-	SynFunction, SynType, SynTag                   lipgloss.TerminalColor
-	DiffAddBg, DiffDelBg                           lipgloss.TerminalColor
+	SynKeyword, SynString, SynComment, SynConstant themeColor
+	SynFunction, SynType, SynTag                   themeColor
+	DiffAddBg, DiffDelBg                           themeColor
 }
 
 // DefaultTheme is frg's own palette, adapting to light and dark terminals.
 var DefaultTheme = &Theme{
 	Name: "default", Desc: "frg's own, follows your terminal's light or dark background", Dark: true,
-	Accent:   lipgloss.AdaptiveColor{Light: "#6D28D9", Dark: "#A78BFA"},
-	Accent2:  lipgloss.AdaptiveColor{Light: "#0E7490", Dark: "#67E8F9"},
-	Text:     lipgloss.AdaptiveColor{Light: "#1F2937", Dark: "#E5E7EB"},
-	Subtle:   lipgloss.AdaptiveColor{Light: "#6B7280", Dark: "#9CA3AF"},
-	Faint:    lipgloss.AdaptiveColor{Light: "#9CA3AF", Dark: "#6B7280"},
-	Border:   lipgloss.AdaptiveColor{Light: "#D1D5DB", Dark: "#374151"},
-	SelBg:    lipgloss.AdaptiveColor{Light: "#EDE9FE", Dark: "#2E1065"},
-	SelBg2:   lipgloss.AdaptiveColor{Light: "#F3F4F6", Dark: "#1F2937"},
-	Bar:      lipgloss.AdaptiveColor{Light: "#F3F4F6", Dark: "#1A1D24"},
-	Green:    lipgloss.AdaptiveColor{Light: "#15803D", Dark: "#4ADE80"},
-	Red:      lipgloss.AdaptiveColor{Light: "#B91C1C", Dark: "#F87171"},
-	Yellow:   lipgloss.AdaptiveColor{Light: "#A16207", Dark: "#FACC15"},
-	Blue:     lipgloss.AdaptiveColor{Light: "#1D4ED8", Dark: "#60A5FA"},
-	Pink:     lipgloss.AdaptiveColor{Light: "#BE185D", Dark: "#F472B6"},
-	Teal:     lipgloss.AdaptiveColor{Light: "#0F766E", Dark: "#2DD4BF"},
-	OnAccent: lipgloss.Color("#FFFFFF"),
-	OnColor:  lipgloss.AdaptiveColor{Light: "#FFFFFF", Dark: "#111827"},
-	Heat: [heatmap.Levels]lipgloss.TerminalColor{
-		lipgloss.AdaptiveColor{Light: "#E5E7EB", Dark: "#2D333B"},
-		lipgloss.AdaptiveColor{Light: "#BBF7D0", Dark: "#14532D"},
-		lipgloss.AdaptiveColor{Light: "#4ADE80", Dark: "#15803D"},
-		lipgloss.AdaptiveColor{Light: "#16A34A", Dark: "#22C55E"},
-		lipgloss.AdaptiveColor{Light: "#14532D", Dark: "#86EFAC"},
+	Accent:   adaptiveColor("#6D28D9", "#A78BFA"),
+	Accent2:  adaptiveColor("#0E7490", "#67E8F9"),
+	Text:     adaptiveColor("#1F2937", "#E5E7EB"),
+	Subtle:   adaptiveColor("#6B7280", "#9CA3AF"),
+	Faint:    adaptiveColor("#9CA3AF", "#6B7280"),
+	Border:   adaptiveColor("#D1D5DB", "#374151"),
+	SelBg:    adaptiveColor("#EDE9FE", "#2E1065"),
+	SelBg2:   adaptiveColor("#F3F4F6", "#1F2937"),
+	Bar:      adaptiveColor("#F3F4F6", "#1A1D24"),
+	Green:    adaptiveColor("#15803D", "#4ADE80"),
+	Red:      adaptiveColor("#B91C1C", "#F87171"),
+	Yellow:   adaptiveColor("#A16207", "#FACC15"),
+	Blue:     adaptiveColor("#1D4ED8", "#60A5FA"),
+	Pink:     adaptiveColor("#BE185D", "#F472B6"),
+	Teal:     adaptiveColor("#0F766E", "#2DD4BF"),
+	OnAccent: fixedColor("#FFFFFF"),
+	OnColor:  adaptiveColor("#FFFFFF", "#111827"),
+	Heat: [heatmap.Levels]themeColor{
+		adaptiveColor("#E5E7EB", "#2D333B"),
+		adaptiveColor("#BBF7D0", "#14532D"),
+		adaptiveColor("#4ADE80", "#15803D"),
+		adaptiveColor("#16A34A", "#22C55E"),
+		adaptiveColor("#14532D", "#86EFAC"),
 	},
 	// GitHub-like syntax colours
-	SynKeyword:  lipgloss.AdaptiveColor{Light: "#CF222E", Dark: "#FF7B72"},
-	SynString:   lipgloss.AdaptiveColor{Light: "#0A3069", Dark: "#A5D6FF"},
-	SynComment:  lipgloss.AdaptiveColor{Light: "#6E7781", Dark: "#8B949E"},
-	SynConstant: lipgloss.AdaptiveColor{Light: "#0550AE", Dark: "#79C0FF"},
-	SynFunction: lipgloss.AdaptiveColor{Light: "#8250DF", Dark: "#D2A8FF"},
-	SynType:     lipgloss.AdaptiveColor{Light: "#953800", Dark: "#FFA657"},
-	SynTag:      lipgloss.AdaptiveColor{Light: "#116329", Dark: "#7EE787"},
-	DiffAddBg:   lipgloss.AdaptiveColor{Light: "#E6FFEC", Dark: "#12261E"},
-	DiffDelBg:   lipgloss.AdaptiveColor{Light: "#FFEBE9", Dark: "#2D1215"},
+	SynKeyword:  adaptiveColor("#CF222E", "#FF7B72"),
+	SynString:   adaptiveColor("#0A3069", "#A5D6FF"),
+	SynComment:  adaptiveColor("#6E7781", "#8B949E"),
+	SynConstant: adaptiveColor("#0550AE", "#79C0FF"),
+	SynFunction: adaptiveColor("#8250DF", "#D2A8FF"),
+	SynType:     adaptiveColor("#953800", "#FFA657"),
+	SynTag:      adaptiveColor("#116329", "#7EE787"),
+	DiffAddBg:   adaptiveColor("#E6FFEC", "#12261E"),
+	DiffDelBg:   adaptiveColor("#FFEBE9", "#2D1215"),
 }
 
 // palette is the compact form of a fixed theme; the rest is mixed from it.
@@ -90,7 +115,7 @@ type palette struct {
 }
 
 func (p palette) theme() *Theme {
-	c := func(hex string) lipgloss.TerminalColor { return lipgloss.Color(hex) }
+	c := fixedColor
 	subtle := p.subtle
 	if subtle == "" {
 		subtle = mix(p.text, p.bg, 0.3)

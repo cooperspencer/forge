@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -29,7 +29,7 @@ type TextPage struct {
 }
 
 func NewTextPage(ctx *Ctx, title, content string) *TextPage {
-	return &TextPage{ctx: ctx, title: SanitizeLine(title), content: content, vp: viewport.New(80, 20)}
+	return &TextPage{ctx: ctx, title: SanitizeLine(title), content: content, vp: viewport.New(viewport.WithWidth(80), viewport.WithHeight(20))}
 }
 
 func (t *TextPage) Title() string { return t.title }
@@ -39,7 +39,8 @@ func (t *TextPage) Keys() []Key {
 }
 
 func (t *TextPage) SetSize(w, h int) {
-	t.vp.Width, t.vp.Height = w, h-1
+	t.vp.SetWidth(w)
+	t.vp.SetHeight(h - 1)
 	if t.renderW != nil {
 		t.content = t.renderW(w)
 	}
@@ -63,16 +64,16 @@ func (t *TextPage) render() {
 	// hard-wrap overly long lines so nothing spills past the terminal
 	var out []string
 	for _, l := range strings.Split(content, "\n") {
-		if ansi.StringWidth(l) > t.vp.Width && t.vp.Width > 0 {
-			out = append(out, ansi.Hardwrap(l, t.vp.Width, true))
+		if ansi.StringWidth(l) > t.vp.Width() && t.vp.Width() > 0 {
+			out = append(out, ansi.Hardwrap(l, t.vp.Width(), true))
 		} else {
 			out = append(out, l)
 		}
 	}
 	t.vp.SetContent(strings.Join(out, "\n"))
-	if t.mark > 0 && !t.scrolled && t.vp.Height > 0 {
+	if t.mark > 0 && !t.scrolled && t.vp.Height() > 0 {
 		t.scrolled = true
-		t.vp.SetYOffset(max(0, t.mark-1-t.vp.Height/3)) // the line a third down the screen
+		t.vp.SetYOffset(max(0, t.mark-1-t.vp.Height()/3)) // the line a third down the screen
 	}
 }
 
@@ -80,14 +81,14 @@ func (t *TextPage) Update(msg tea.Msg) (Page, tea.Cmd) {
 	switch msg := msg.(type) {
 	case refreshMsg:
 		if t.renderW != nil {
-			t.content = t.renderW(t.vp.Width)
+			t.content = t.renderW(t.vp.Width())
 			t.render()
 		} else if t.reload != nil {
 			t.content = t.reload()
 			t.render()
 		}
 		return t, nil
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if t.handle != nil {
 			if cmd, ok := t.handle(msg.String()); ok {
 				return t, cmd
@@ -109,7 +110,7 @@ func (t *TextPage) Update(msg tea.Msg) (Page, tea.Cmd) {
 
 func (t *TextPage) View() string {
 	pct := fmt.Sprintf("%3.0f%%", t.vp.ScrollPercent()*100)
-	status := t.ctx.St.Faint.Render(lipgloss.PlaceHorizontal(t.vp.Width, lipgloss.Right, pct))
+	status := t.ctx.St.Faint.Render(lipgloss.PlaceHorizontal(t.vp.Width(), lipgloss.Right, pct))
 	return t.vp.View() + "\n" + status
 }
 

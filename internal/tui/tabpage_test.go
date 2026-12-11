@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 // TestGuardKeys: a tab's listed actions check permission when pressed;
@@ -37,7 +37,7 @@ func TestGuardKeys(t *testing.T) {
 // narrow ones in a line above it; every line fills the width exactly and
 // the sidebar scrolls to keep the active tab in view.
 func TestSidebar(t *testing.T) {
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	defer st.Close()
 	var tabs []*Tab
 	for i := range 14 {

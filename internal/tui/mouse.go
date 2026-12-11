@@ -2,9 +2,10 @@ package tui
 
 import (
 	"strings"
+	"unicode"
 
-	tea "github.com/charmbracelet/bubbletea"
-	zone "github.com/lrstanley/bubblezone"
+	tea "charm.land/bubbletea/v2"
+	zone "github.com/lrstanley/bubblezone/v2"
 )
 
 // Mouse support: views mark clickable regions with Zone (or KeyZone), App.View
@@ -51,36 +52,45 @@ func (s *Styles) Close() { s.z.Close() }
 func newZones() *zone.Manager { return zone.New() }
 
 func isClick(m tea.MouseMsg) bool {
-	return m.Action == tea.MouseActionPress && m.Button == tea.MouseButtonLeft
+	c, ok := m.(tea.MouseClickMsg)
+	return ok && c.Button == tea.MouseLeft
 }
 
-// keyTypes maps key names ("enter", "ctrl+s", "shift+tab") to their types.
-var keyTypes = func() map[string]tea.KeyType {
-	m := map[string]tea.KeyType{}
-	for kt := tea.KeyType(-128); kt <= 127; kt++ {
-		if kt == tea.KeyRunes {
-			continue
-		}
-		if s := (tea.Key{Type: kt}).String(); s != "" && !strings.HasPrefix(s, "runes") {
-			if _, dup := m[s]; !dup {
-				m[s] = kt
-			}
-		}
-	}
-	return m
-}()
+// specialKeys maps named keys ("enter", "shift+tab", "up", …) to KeyPressMsg.
+var specialKeys = map[string]tea.KeyPressMsg{
+	"enter":     {Code: tea.KeyEnter},
+	"esc":       {Code: tea.KeyEscape},
+	"tab":       {Code: tea.KeyTab},
+	"shift+tab": {Code: tea.KeyTab, Mod: tea.ModShift},
+	"backspace": {Code: tea.KeyBackspace},
+	"delete":    {Code: tea.KeyDelete},
+	"up":        {Code: tea.KeyUp},
+	"down":      {Code: tea.KeyDown},
+	"left":      {Code: tea.KeyLeft},
+	"right":     {Code: tea.KeyRight},
+	"home":      {Code: tea.KeyHome},
+	"end":       {Code: tea.KeyEnd},
+	"pgup":      {Code: tea.KeyPgUp},
+	"pgdown":    {Code: tea.KeyPgDown},
+	"space":     {Code: tea.KeySpace, Text: " "},
+	" ":         {Code: tea.KeySpace, Text: " "},
+}
 
 // keyMsg turns a key name as Keys() lists it into the key press it stands
 // for. Combined hints ("a/E/D", "1-9", "↑/↓") have no single key: false.
-func keyMsg(key string) (tea.KeyMsg, bool) {
-	if key == "space" || key == " " {
-		return tea.KeyMsg{Type: tea.KeySpace, Runes: []rune{' '}}, true
+func keyMsg(key string) (tea.KeyPressMsg, bool) {
+	if k, ok := specialKeys[key]; ok {
+		return k, true
 	}
-	if kt, ok := keyTypes[key]; ok {
-		return tea.KeyMsg{Type: kt}, true
+	if rest, ok := strings.CutPrefix(key, "ctrl+"); ok {
+		r := []rune(rest)
+		if len(r) == 1 && r[0] > ' ' {
+			return tea.KeyPressMsg{Code: unicode.ToLower(r[0]), Mod: tea.ModCtrl}, true
+		}
+		return tea.KeyPressMsg{}, false
 	}
 	if r := []rune(key); len(r) == 1 && r[0] > ' ' {
-		return tea.KeyMsg{Type: tea.KeyRunes, Runes: r}, true
+		return tea.KeyPressMsg{Code: r[0], Text: key}, true
 	}
-	return tea.KeyMsg{}, false
+	return tea.KeyPressMsg{}, false
 }

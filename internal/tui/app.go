@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cooperspencer/frg/internal/forge"
 	"github.com/cooperspencer/frg/internal/store"
@@ -234,16 +234,16 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return a, tea.Batch(a.forward(msg), tick())
 	case tea.MouseMsg:
 		return a, a.mouse(msg)
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
 			return a, tea.Quit
 		}
 		if msg.String() == "ctrl+g" { // works while typing too
 			a.noMouse = !a.noMouse
 			if a.noMouse {
-				return a, tea.Batch(tea.DisableMouse, toast("mouse off: drag to select text · ctrl+g turns it back on"))
+				return a, toast("mouse off: drag to select text · ctrl+g turns it back on")
 			}
-			return a, tea.Batch(tea.EnableMouseCellMotion, toast("mouse on · ctrl+g to select text"))
+			return a, toast("mouse on · ctrl+g to select text")
 		}
 		if !a.reauth() {
 			return a, tea.Quit
@@ -312,28 +312,29 @@ func (a *App) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 // wheel into ↑/↓ and hands other clicks to the page.
 func (a *App) mouse(m tea.MouseMsg) tea.Cmd {
 	st := a.ctx.St
-	switch {
-	case m.Action != tea.MouseActionPress:
-		return nil
-	case m.Button == tea.MouseButtonWheelUp || m.Button == tea.MouseButtonWheelDown:
+	if w, ok := m.(tea.MouseWheelMsg); ok {
 		if a.help {
 			return nil
 		}
+		if w.Button != tea.MouseWheelUp && w.Button != tea.MouseWheelDown {
+			return nil
+		}
 		if a.pal != nil {
-			if m.Button == tea.MouseButtonWheelUp {
+			if w.Button == tea.MouseWheelUp {
 				a.pal.move(-1)
 			} else {
 				a.pal.move(1)
 			}
 			return nil
 		}
-		k := tea.KeyMsg{Type: tea.KeyDown}
-		if m.Button == tea.MouseButtonWheelUp {
-			k.Type = tea.KeyUp
+		k := tea.KeyPressMsg{Code: tea.KeyDown}
+		if w.Button == tea.MouseWheelUp {
+			k.Code = tea.KeyUp
 		}
 		_, cmd := a.Update(k)
 		return cmd
-	case !isClick(m):
+	}
+	if !isClick(m) {
 		return nil
 	}
 	if !a.reauth() {
@@ -389,7 +390,16 @@ func (a *App) forward(msg tea.Msg) tea.Cmd {
 	return cmd
 }
 
-func (a *App) View() string {
+func (a *App) View() tea.View {
+	v := tea.NewView(a.render())
+	v.AltScreen = true
+	if !a.noMouse {
+		v.MouseMode = tea.MouseModeCellMotion
+	}
+	return v
+}
+
+func (a *App) render() string {
 	if a.w == 0 {
 		return "loading…"
 	}
@@ -498,7 +508,7 @@ type Tabs struct {
 	Active int
 }
 
-func (t *Tabs) Update(msg tea.KeyMsg) bool {
+func (t *Tabs) Update(msg tea.KeyPressMsg) bool {
 	switch s := msg.String(); s {
 	case "tab", "right", "l":
 		t.Active = (t.Active + 1) % len(t.Names)

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cooperspencer/frg/internal/forge"
 	"github.com/cooperspencer/frg/internal/store"
@@ -127,7 +127,7 @@ func (p *boardPane) Update(msg tea.Msg) (tea.Cmd, bool) {
 	case refreshMsg:
 		p.Load()
 		return nil, true
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return p.key(msg.String())
 	}
 	return nil, false
@@ -286,11 +286,11 @@ func (p *boardPane) key(k string) (tea.Cmd, bool) {
 // ---------------------------------------------------------------- rendering
 
 // laneColor gives each board column its colour; the last one (done) is green.
-func laneColor(t *Theme, i, n int) lipgloss.TerminalColor {
+func laneColor(t *Theme, i, n int) themeColor {
 	if i == n-1 && n > 1 {
 		return t.Green
 	}
-	colors := []lipgloss.TerminalColor{t.Blue, t.Yellow, t.Accent, t.Pink, t.Teal, t.Accent2}
+	colors := []themeColor{t.Blue, t.Yellow, t.Accent, t.Pink, t.Teal, t.Accent2}
 	return colors[i%len(colors)]
 }
 
@@ -359,12 +359,12 @@ func (p *boardPane) renderLane(li, w int) string {
 	count := len(l.Cards) + l.Hidden
 	var head string
 	if focus {
-		head = st.r.NewStyle().Bold(true).Foreground(st.th.OnColor).Background(color).Padding(0, 1).Render(name) +
+		head = lipgloss.NewStyle().Bold(true).Foreground(st.col(st.th.OnColor)).Background(st.col(color)).Padding(0, 1).Render(name) +
 			" " + st.Subtle.Render(fmt.Sprint(count))
 	} else {
-		head = st.r.NewStyle().Bold(true).Foreground(color).Padding(0, 1).Render(name) + " " + st.Faint.Render(fmt.Sprint(count))
+		head = lipgloss.NewStyle().Bold(true).Foreground(st.col(color)).Padding(0, 1).Render(name) + " " + st.Faint.Render(fmt.Sprint(count))
 	}
-	rule := st.r.NewStyle().Foreground(color).Render(strings.Repeat("━", w))
+	rule := lipgloss.NewStyle().Foreground(st.col(color)).Render(strings.Repeat("━", w))
 	if !focus {
 		rule = st.Faint.Render(strings.Repeat("─", w))
 	}
@@ -442,7 +442,7 @@ func (p *boardPane) renderLane(li, w int) string {
 
 // renderCard draws one issue card: number and title (up to two lines), then
 // labels and author.
-func (p *boardPane) renderCard(i *store.Issue, w int, selected bool, color lipgloss.TerminalColor, done bool) string {
+func (p *boardPane) renderCard(i *store.Issue, w int, selected bool, color themeColor, done bool) string {
 	st := p.ctx.St
 	inner := w - 4
 	if inner < 4 {
@@ -486,9 +486,9 @@ func (p *boardPane) renderCard(i *store.Issue, w int, selected bool, color lipgl
 	}
 	body := strings.Join(tl, "\n") + "\n" + ansi.Truncate(strings.Join(meta, st.Faint.Render(" · ")), inner, "…")
 
-	box := st.r.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(st.th.Border).Padding(0, 1).Width(w - 2)
+	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(st.col(st.th.Border)).Padding(0, 1).Width(w - 2)
 	if selected {
-		box = box.Border(lipgloss.ThickBorder()).BorderForeground(color)
+		box = box.Border(lipgloss.ThickBorder()).BorderForeground(st.col(color))
 	}
 	return box.Render(body)
 }

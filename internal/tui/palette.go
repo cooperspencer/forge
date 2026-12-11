@@ -6,9 +6,9 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -203,7 +203,7 @@ func (p *cmdPalette) move(d int) {
 
 // update handles a key; run is the command to execute (the palette closes),
 // done closes it without one.
-func (p *cmdPalette) update(msg tea.KeyMsg) (run *command, done bool, cmd tea.Cmd) {
+func (p *cmdPalette) update(msg tea.KeyPressMsg) (run *command, done bool, cmd tea.Cmd) {
 	switch msg.String() {
 	case "esc", "ctrl+k":
 		return nil, true, nil
@@ -244,7 +244,7 @@ func (p *cmdPalette) click(m tea.MouseMsg) (run *command, done bool) {
 func (p *cmdPalette) box(w int) string {
 	st := p.st
 	inner := w - 4 // border and padding
-	p.input.Width = inner - 3
+	p.input.SetWidth(inner - 3)
 	var b strings.Builder
 	b.WriteString(p.input.View() + "\n")
 	b.WriteString(st.Faint.Render(strings.Repeat("─", inner)) + "\n")
@@ -291,7 +291,7 @@ func (p *cmdPalette) box(w int) string {
 	if n := len(p.shown); n > p.maxRows {
 		b.WriteString("\n" + st.Faint.Render(fmt.Sprintf("  %d of %d · ↑↓ to see more", p.cursor+1, n)))
 	}
-	box := st.r.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(st.th.Accent).Padding(0, 1).Width(w - 2)
+	box := lipgloss.NewStyle().Border(lipgloss.RoundedBorder()).BorderForeground(st.col(st.th.Accent)).Padding(0, 1).Width(w - 2)
 	return st.Zone("pal", box.Render(b.String()))
 }
 

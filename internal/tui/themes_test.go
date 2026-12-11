@@ -7,12 +7,12 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cooperspencer/frg/internal/config"
 	"github.com/cooperspencer/frg/internal/forge"
-	"github.com/muesli/termenv"
 	"github.com/rs/zerolog"
 )
 
@@ -43,12 +43,12 @@ func TestThemes(t *testing.T) {
 			if th == DefaultTheme && v.Type().Field(i).Name == "Bg" {
 				continue // the default keeps the terminal's background
 			}
-			if f := v.Field(i); f.Kind() == reflect.Interface && f.IsNil() {
+			if tc, ok := v.Field(i).Interface().(themeColor); ok && tc.isZero() {
 				t.Errorf("%s: %s unset", th.Name, v.Type().Field(i).Name)
 			}
 		}
 		for i, c := range th.Heat {
-			if c == nil {
+			if c.isZero() {
 				t.Errorf("%s: heat level %d unset", th.Name, i)
 			}
 		}
@@ -83,7 +83,7 @@ func TestThemePage(t *testing.T) {
 	defer f.Close()
 	c := context.Background()
 	u, _ := f.Store.CreateUser(c, "andy", false, false)
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	defer st.Close()
 	ctx := &Ctx{F: f, St: st, Ctx: c, User: u}
 	app := New(ctx, NewTextPage(ctx, "Home", "hi"))
@@ -116,7 +116,7 @@ func TestThemePage(t *testing.T) {
 	if st.Theme().Name == "nord" {
 		t.Fatal("moving should preview the next theme")
 	}
-	if v := ansi.Strip(app.View()); !strings.Contains(v, "passed") || !strings.Contains(v, "Greet") {
+	if v := ansi.Strip(app.View().Content); !strings.Contains(v, "passed") || !strings.Contains(v, "Greet") {
 		t.Errorf("picker without its sample:\n%s", v)
 	}
 	key("esc")
@@ -137,7 +137,7 @@ func TestThemePage(t *testing.T) {
 	if got := f.Store.UserTheme(c, u.ID); got != "catppuccin-mocha" {
 		t.Fatalf("saved theme %q", got)
 	}
-	st2 := stylesFor(termenv.TrueColor)
+	st2 := stylesFor(colorprofile.TrueColor)
 	defer st2.Close()
 	app2 := New(&Ctx{F: f, St: st2, Ctx: c, User: u}, NewTextPage(ctx, "Home", "hi"))
 	defer app2.Close()
@@ -158,7 +158,7 @@ func TestPaintBackground(t *testing.T) {
 	}
 	defer f.Close()
 	nord, _ := ThemeByName("nord")
-	frame := func(p termenv.Profile, th *Theme) (string, *Styles) {
+	frame := func(p colorprofile.Profile, th *Theme) (string, *Styles) {
 		st := stylesFor(p)
 		ctx := &Ctx{F: f, St: st, Ctx: context.Background()}
 		tab := &Tab{Name: "Things", List: NewList(st, Column{Title: "NAME", Flex: 1}),
@@ -168,10 +168,10 @@ func TestPaintBackground(t *testing.T) {
 		st.SetTheme(th)
 		app.Update(tea.WindowSizeMsg{Width: 90, Height: 12})
 		app.Init()
-		return app.View(), st
+		return app.View().Content, st
 	}
 
-	v, st := frame(termenv.TrueColor, nord)
+	v, st := frame(colorprofile.TrueColor, nord)
 	if !strings.Contains(st.bgOn, "48;2;46;52;64") { // #2E3440
 		t.Fatalf("nord's background sequence: %q", st.bgOn)
 	}
@@ -185,8 +185,10 @@ func TestPaintBackground(t *testing.T) {
 		}
 		// every reset but the line's last is followed by the background
 		body := strings.TrimSuffix(l, sgrReset)
-		if n, m := strings.Count(body, "\x1b[0m"), strings.Count(body, "\x1b[0m"+st.bgOn); n != m {
-			t.Errorf("line %d: %d of %d resets drop the background: %q", i, n-m, n, l)
+		for _, rst := range []string{"\x1b[0m", "\x1b[m"} {
+			if n, m := strings.Count(body, rst), strings.Count(body, rst+st.bgOn); n != m {
+				t.Errorf("line %d: %d of %d resets (%q) drop the background: %q", i, n-m, n, rst, l)
+			}
 		}
 	}
 	s := shown(t, st, v)
@@ -194,10 +196,10 @@ func TestPaintBackground(t *testing.T) {
 		t.Error("painting must not move what the mouse clicks on")
 	}
 
-	if v, st := frame(termenv.TrueColor, DefaultTheme); st.bgOn != "" || strings.Contains(v, "48;2;46;52;64") {
+	if v, st := frame(colorprofile.TrueColor, DefaultTheme); st.bgOn != "" || strings.Contains(v, "48;2;46;52;64") {
 		t.Error("the default theme keeps the terminal's background")
 	}
-	if _, st := frame(termenv.ANSI, nord); st.bgOn != "" {
+	if _, st := frame(colorprofile.ANSI, nord); st.bgOn != "" {
 		t.Error("with 16 colours the background would be a solid block: leave it")
 	}
 }
@@ -205,9 +207,9 @@ func TestPaintBackground(t *testing.T) {
 // TestKeepColors: a list with KeepColors draws its selected row with the
 // row's own colours on the selection background, all the way across.
 func TestKeepColors(t *testing.T) {
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	defer st.Close()
-	red := st.r.NewStyle().Foreground(lipgloss.Color("#FF0000")).Render("●")
+	red := lipgloss.NewStyle().Foreground(lipgloss.Color("#FF0000")).Render("●")
 	l := NewList(st, Column{Title: "", Flex: 1})
 	l.NoHeader = true
 	l.SetSize(30, 3)
@@ -222,7 +224,7 @@ func TestKeepColors(t *testing.T) {
 		t.Errorf("KeepColors lost the row's colour: %q", v)
 	}
 	on := onSeq(st.Selected)
-	if strings.Count(v, sgrReset+on) < 1 || ansi.StringWidth(strings.Split(v, "\n")[0]) != 30 {
+	if strings.Count(v, "\x1b[0m"+on)+strings.Count(v, "\x1b[m"+on) < 1 || ansi.StringWidth(strings.Split(v, "\n")[0]) != 30 {
 		t.Errorf("selection background must come back after resets and fill the width: %q", v)
 	}
 }

@@ -4,14 +4,14 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 const mdSample = "# Getting started\n\nWelcome to **frg**, a _small_ forge with `ssh` and ~~no~~ web UI.\nSee [[Installation]] or [the docs](https://example.com/docs).\n\n## Steps\n\n1. Install it\n2. Run `frg serve`\n   - nested item\n- [ ] todo\n- [x] done\n\n> Quote line one\n> line two\n\n```go\nfunc main() {}\n```\n\n| Key | Meaning |\n|-----|---------|\n| `n` | new page |\n\n---\nsnake_case_name stays.\n"
 
 func TestMarkdown(t *testing.T) {
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	out := st.Markdown(mdSample, 60)
 	plain := ansi.Strip(out)
 	for _, want := range []string{

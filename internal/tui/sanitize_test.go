@@ -2,12 +2,10 @@ package tui
 
 import (
 	"bytes"
-	"io"
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	"github.com/charmbracelet/colorprofile"
 )
 
 func TestSanitizeText(t *testing.T) {
@@ -71,9 +69,7 @@ func TestSanitizeSGR(t *testing.T) {
 }
 
 func TestTUIRenderersStripDangerousEscapes(t *testing.T) {
-	r := lipgloss.NewRenderer(io.Discard)
-	r.SetColorProfile(termenv.TrueColor)
-	st := NewStyles(r)
+	st := NewStyles(colorprofile.TrueColor, true)
 
 	// CI log: keeps SGR color, strips OSC 52 and CSI clear screen.
 	logOut := renderTerminal("step\r\x1b[32mPASS\x1b[0m\x1b]52;c;cHduZWQ=\x07\x1b[2J", 80, nil)

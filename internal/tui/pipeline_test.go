@@ -4,9 +4,9 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cooperspencer/frg/internal/store"
-	"github.com/muesli/termenv"
 )
 
 func job(key, status string, needs ...string) *store.Job {
@@ -33,7 +33,7 @@ func TestStages(t *testing.T) {
 	if want := "lint,docs|test,test|build|notify"; strings.Join(got, "|") != want {
 		t.Errorf("stages = %v, want %s", got, want)
 	}
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	if s := ansi.Strip(st.JobStrip(jobs)); s != "✓✓›✓✗›↷›✓" {
 		t.Errorf("strip = %q", s)
 	}
@@ -51,7 +51,7 @@ func TestStages(t *testing.T) {
 }
 
 func TestLogLineColours(t *testing.T) {
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	for line, want := range map[string]string{
 		"error: linker failed":           "fail",
 		"  ERROR something":              "fail",
@@ -83,7 +83,7 @@ func TestLogLineColours(t *testing.T) {
 }
 
 func TestStatusBadge(t *testing.T) {
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	for status, label := range map[string]string{store.StatusSuccess: "passed", store.StatusFailure: "failed", store.StatusApproval: "needs approval", "weird": "weird"} {
 		if got := ansi.Strip(st.StatusBadge(status)); !strings.Contains(got, label) {
 			t.Errorf("badge %s = %q", status, got)

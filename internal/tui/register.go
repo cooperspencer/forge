@@ -3,8 +3,8 @@ package tui
 import (
 	"fmt"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // NewRegisterPage lets an unknown SSH key claim a username.
@@ -33,7 +33,7 @@ type registerPage struct {
 func (r *registerPage) Title() string { return "Register" }
 
 func (r *registerPage) Update(msg tea.Msg) (Page, tea.Cmd) {
-	if km, ok := msg.(tea.KeyMsg); ok && km.String() == "esc" {
+	if km, ok := msg.(tea.KeyPressMsg); ok && km.String() == "esc" {
 		if !r.ctx.F.Cfg.AnonymousRead {
 			return r, tea.Quit
 		}

@@ -5,9 +5,9 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
 func TestConfirmName(t *testing.T) {
@@ -22,25 +22,25 @@ func TestConfirmName(t *testing.T) {
 }
 
 func TestFormCheckbox(t *testing.T) {
-	ctx := &Ctx{St: stylesFor(termenv.TrueColor)}
+	ctx := &Ctx{St: stylesFor(colorprofile.TrueColor)}
 	var got map[string]string
 	f := NewForm(ctx, "x", []*Field{{Label: "Name", Value: "a"}, {Label: "LFS", Checkbox: true, Placeholder: "Use LFS"}},
 		func(v map[string]string) (tea.Cmd, error) { got = v; return nil, nil })
-	f.Update(tea.KeyMsg{Type: tea.KeyTab})
+	f.Update(tea.KeyPressMsg{Code: tea.KeyTab})
 	if !strings.Contains(ansi.Strip(f.View()), "[ ] Use LFS") {
 		t.Errorf("unchecked view:\n%s", ansi.Strip(f.View()))
 	}
-	f.Update(tea.KeyMsg{Type: tea.KeySpace, Runes: []rune(" ")})
+	f.Update(tea.KeyPressMsg{Code: tea.KeySpace, Text: " "})
 	if !strings.Contains(ansi.Strip(f.View()), "[✓] Use LFS") {
 		t.Errorf("checked view:\n%s", ansi.Strip(f.View()))
 	}
-	f.Update(tea.KeyMsg{Type: tea.KeyEnter}) // last field: submits
+	f.Update(tea.KeyPressMsg{Code: tea.KeyEnter}) // last field: submits
 	if got["LFS"] != "true" || got["Name"] != "a" {
 		t.Errorf("values: %v", got)
 	}
 	g := NewForm(ctx, "x", []*Field{{Label: "LFS", Checkbox: true, Value: "true"}}, func(v map[string]string) (tea.Cmd, error) { got = v; return nil, nil })
-	g.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune("x")})
-	g.Update(tea.KeyMsg{Type: tea.KeyCtrlS})
+	g.Update(tea.KeyPressMsg{Code: 'x', Text: "x"})
+	g.Update(tea.KeyPressMsg{Code: 's', Mod: tea.ModCtrl})
 	if got["LFS"] != "false" {
 		t.Errorf("pre-checked then toggled: %v", got)
 	}
@@ -52,7 +52,7 @@ var reverseVideo = regexp.MustCompile(`\x1b\[7[;m]`)
 // lipgloss's global renderer (what bubbles uses by default) sees no terminal
 // on the server, as in this test, and would drop the reverse video.
 func TestFormCursorVisible(t *testing.T) {
-	ctx := &Ctx{St: stylesFor(termenv.TrueColor)}
+	ctx := &Ctx{St: stylesFor(colorprofile.TrueColor)}
 	for _, fl := range []*Field{{Label: "Name", Value: "ab"}, {Label: "Body", Value: "ab", Multiline: true}} {
 		f := NewForm(ctx, "x", []*Field{fl}, func(map[string]string) (tea.Cmd, error) { return nil, nil })
 		f.SetSize(80, 30)

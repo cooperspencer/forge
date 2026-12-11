@@ -4,10 +4,10 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textarea"
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/mattn/go-runewidth"
 )
 
@@ -109,7 +109,7 @@ func (f *FormPage) SetSize(w, h int) {
 			fl.ta.SetWidth(inner)
 			fl.ta.SetHeight(th)
 		} else {
-			fl.ti.Width = inner - 2
+			fl.ti.SetWidth(inner - 2)
 		}
 	}
 }
@@ -171,7 +171,7 @@ func (f *FormPage) Update(msg tea.Msg) (Page, tea.Cmd) {
 		return f, nil
 	case tea.MouseMsg:
 		return f, f.click(msg)
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		cur := f.fields[f.focus]
 		switch msg.String() {
 		case "esc":
@@ -203,7 +203,7 @@ func (f *FormPage) Update(msg tea.Msg) (Page, tea.Cmd) {
 				f.focus++
 				return f, f.focusCmd()
 			}
-		case "left", "right", " ", "x":
+		case "left", "right", " ", "space", "x":
 			if cur.Checkbox {
 				cur.checked = !cur.checked
 				f.changed(cur)
@@ -260,7 +260,7 @@ func (f *FormPage) click(m tea.MouseMsg) tea.Cmd {
 			// the box has a border and one column of padding; a value
 			// wider than the box is scrolled, so the column is only exact
 			// when it fits
-			if v := []rune(fl.ti.Value()); len(v) < fl.ti.Width {
+			if v := []rune(fl.ti.Value()); len(v) < fl.ti.Width() {
 				col := max(0, x-2)
 				n := 0
 				for n < len(v) && col > 0 {
@@ -402,7 +402,7 @@ func (c *ConfirmPage) SetSize(w, h int) {}
 func (c *ConfirmPage) Capturing() bool  { return true }
 func (c *ConfirmPage) Keys() []Key      { return []Key{{"y", "yes"}, {"n/esc", "no"}} }
 func (c *ConfirmPage) Update(msg tea.Msg) (Page, tea.Cmd) {
-	if km, ok := msg.(tea.KeyMsg); ok {
+	if km, ok := msg.(tea.KeyPressMsg); ok {
 		switch km.String() {
 		case "y", "Y":
 			return c, tea.Sequence(pop, c.onYes())

@@ -2,26 +2,27 @@ package tui
 
 import (
 	"fmt"
+	"image/color"
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/cursor"
-	"github.com/charmbracelet/bubbles/textarea"
-	"github.com/charmbracelet/bubbles/textinput"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textarea"
+	"charm.land/bubbles/v2/textinput"
+	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cooperspencer/frg/internal/heatmap"
 	"github.com/cooperspencer/frg/internal/store"
-	zone "github.com/lrstanley/bubblezone"
-	"github.com/muesli/termenv"
+	zone "github.com/lrstanley/bubblezone/v2"
 )
 
-// Styles are built per session from that session's renderer so colour
-// profile detection works correctly over SSH.
+// Styles are built per session from that session's colour profile and
+// background so colour downsampling works correctly over SSH.
 type Styles struct {
-	r  *lipgloss.Renderer
-	th *Theme
-	hl *highlighter
+	profile colorprofile.Profile
+	dark    bool
+	th      *Theme
+	hl      *highlighter
 	// bgOn switches to the theme's background and text colour ("" = leave
 	// the terminal's); see paint
 	bgOn string
@@ -44,10 +45,18 @@ type Styles struct {
 	Heat                                                       [heatmap.Levels]lipgloss.Style // activity graph shades
 }
 
-func NewStyles(r *lipgloss.Renderer) *Styles {
-	s := &Styles{r: r, z: newZones()}
+func NewStyles(profile colorprofile.Profile, dark bool) *Styles {
+	s := &Styles{profile: profile, dark: dark, z: newZones()}
 	s.SetTheme(DefaultTheme)
 	return s
+}
+
+func (s *Styles) col(c themeColor) color.Color {
+	col := c.resolve(s.dark)
+	if col == nil {
+		return nil
+	}
+	return s.profile.Convert(col)
 }
 
 // Theme is the session's current theme.
@@ -58,19 +67,20 @@ func (s *Styles) Theme() *Theme { return s.th }
 // rows) keeps its colours until the page reloads.
 func (s *Styles) SetTheme(t *Theme) {
 	s.th = t
-	s.hl = newHighlighter(s.r, t)
+	s.hl = newHighlighter(s.profile, s.dark, t)
 	s.bgOn = ""
-	if p := s.r.ColorProfile(); t.Bg != nil && (p == termenv.TrueColor || p == termenv.ANSI256) {
+	if !t.Bg.isZero() && (s.profile == colorprofile.TrueColor || s.profile == colorprofile.ANSI256) {
 		// not with 16 colours: the nearest one would be a solid block
-		s.bgOn = onSeq(s.r.NewStyle().Foreground(t.Text).Background(t.Bg))
+		s.bgOn = onSeq(lipgloss.NewStyle().Foreground(s.col(t.Text)).Background(s.col(t.Bg)))
 	}
-	cAccent, cAccent2, cText, cSubtle, cFaint, cBorder := t.Accent, t.Accent2, t.Text, t.Subtle, t.Faint, t.Border
-	cSelBg, cSelBg2, cBar := t.SelBg, t.SelBg2, t.Bar
-	cGreen, cRed, cYellow, cBlue := t.Green, t.Red, t.Yellow, t.Blue
-	ns := s.r.NewStyle
+	cAccent, cAccent2, cText, cSubtle, cFaint, cBorder := s.col(t.Accent), s.col(t.Accent2), s.col(t.Text), s.col(t.Subtle), s.col(t.Faint), s.col(t.Border)
+	cSelBg, cSelBg2, cBar := s.col(t.SelBg), s.col(t.SelBg2), s.col(t.Bar)
+	cGreen, cRed, cYellow, cBlue := s.col(t.Green), s.col(t.Red), s.col(t.Yellow), s.col(t.Blue)
+	cOnAccent := s.col(t.OnAccent)
+	ns := lipgloss.NewStyle
 	s.App = ns().Foreground(cText)
 	s.Header = ns().Padding(0, 1)
-	s.Brand = ns().Bold(true).Foreground(t.OnAccent).Background(cAccent).Padding(0, 1)
+	s.Brand = ns().Bold(true).Foreground(cOnAccent).Background(cAccent).Padding(0, 1)
 	s.Crumb = ns().Foreground(cText).Bold(true)
 	s.CrumbSep = ns().Foreground(cFaint)
 	s.User = ns().Foreground(cSubtle)
@@ -111,7 +121,7 @@ func (s *Styles) SetTheme(t *Theme) {
 	s.Hunk = ns().Foreground(cBlue)
 	s.FileHdr = ns().Bold(true).Foreground(cAccent2)
 	s.Label = ns().Foreground(cAccent).Bold(true)
-	s.Badge = ns().Padding(0, 1).Foreground(t.OnAccent).Background(cSubtle)
+	s.Badge = ns().Padding(0, 1).Foreground(cOnAccent).Background(cSubtle)
 	s.Input = ns().Border(lipgloss.RoundedBorder()).BorderForeground(cBorder).Padding(0, 1)
 	s.InputFocus = s.Input.BorderForeground(cAccent)
 	s.Help = ns().Border(lipgloss.RoundedBorder()).BorderForeground(cAccent).Padding(1, 2)
@@ -121,7 +131,7 @@ func (s *Styles) SetTheme(t *Theme) {
 	s.StatusWait = ns().Foreground(cBlue)
 	s.StatusNeutral = ns().Foreground(cSubtle)
 	for i, c := range t.Heat {
-		s.Heat[i] = ns().Foreground(c)
+		s.Heat[i] = ns().Foreground(s.col(c))
 	}
 }
 
@@ -147,7 +157,7 @@ func (s *Styles) StatusIcon(status string) string {
 	case "closed":
 		return s.StatusFail.Render("●")
 	case "merged":
-		return s.r.NewStyle().Foreground(s.th.Accent).Render("◆")
+		return lipgloss.NewStyle().Foreground(s.col(s.th.Accent)).Render("◆")
 	}
 	return s.Faint.Render("·")
 }
@@ -237,6 +247,11 @@ func (s *Styles) colorDiff(patch string, width int) string {
 	return b.String()
 }
 
+func reapplyAfterReset(s, seq string) string {
+	s = strings.ReplaceAll(s, "\x1b[0m", "\x1b[0m"+seq)
+	return strings.ReplaceAll(s, "\x1b[m", "\x1b[m"+seq)
+}
+
 // paint gives a finished frame the theme's background: every line starts in
 // it, gets it back after each reset (every styled piece ends with one) and is
 // padded to the full width, so no cell shows the terminal's own background.
@@ -247,8 +262,7 @@ func (s *Styles) paint(frame string, w int) string {
 	}
 	lines := strings.Split(frame, "\n")
 	for i, l := range lines {
-		l = strings.ReplaceAll(l, "\x1b[0m", "\x1b[0m"+s.bgOn)
-		l = strings.ReplaceAll(l, "\x1b[m", "\x1b[m"+s.bgOn)
+		l = reapplyAfterReset(l, s.bgOn)
 		if n := ansi.StringWidth(l); n < w {
 			l += strings.Repeat(" ", w-n)
 		}
@@ -272,43 +286,51 @@ func trimRef(ref string) string {
 	return ref
 }
 
-// TextInput returns a text input drawn with the session's renderer. The
-// bubbles defaults use lipgloss's global renderer, which on the server sees
-// no terminal and strips every attribute: the cursor (reverse video) and
-// placeholder colour would never reach the user's terminal.
+// TextInput returns a text input styled with the session's theme.
 func (s *Styles) TextInput() textinput.Model {
-	ns := s.r.NewStyle
+	ns := lipgloss.NewStyle
 	ti := textinput.New()
-	ti.PromptStyle = ns().Foreground(s.th.Accent)
-	ti.TextStyle = ns().Foreground(s.th.Text)
-	ti.PlaceholderStyle = ns().Foreground(s.th.Faint)
-	ti.CompletionStyle = ns().Foreground(s.th.Faint)
-	ti.Cursor.Style = ns().Foreground(s.th.Text)
-	ti.Cursor.TextStyle = ns().Foreground(s.th.Text)
+	st := textinput.StyleState{
+		Prompt:      ns().Foreground(s.col(s.th.Accent)),
+		Text:        ns().Foreground(s.col(s.th.Text)),
+		Placeholder: ns().Foreground(s.col(s.th.Faint)),
+		Suggestion:  ns().Foreground(s.col(s.th.Faint)),
+	}
 	// a steady cursor: blinking would repaint the screen over SSH twice a second
-	ti.Cursor.SetMode(cursor.CursorStatic)
+	ti.SetStyles(textinput.Styles{
+		Focused: st,
+		Blurred: st,
+		Cursor: textinput.CursorStyle{
+			Color: s.col(s.th.Text),
+			Blink: false,
+		},
+	})
 	return ti
 }
 
 // TextArea is TextInput for multi-line fields.
 func (s *Styles) TextArea() textarea.Model {
-	ns := s.r.NewStyle
+	ns := lipgloss.NewStyle
 	ta := textarea.New()
-	focused := textarea.Style{
+	focused := textarea.StyleState{
 		Base:             ns(),
 		CursorLine:       ns(),
-		CursorLineNumber: ns().Foreground(s.th.Subtle),
-		EndOfBuffer:      ns().Foreground(s.th.Faint),
-		LineNumber:       ns().Foreground(s.th.Faint),
-		Placeholder:      ns().Foreground(s.th.Faint),
-		Prompt:           ns().Foreground(s.th.Accent),
-		Text:             ns().Foreground(s.th.Text),
+		CursorLineNumber: ns().Foreground(s.col(s.th.Subtle)),
+		EndOfBuffer:      ns().Foreground(s.col(s.th.Faint)),
+		LineNumber:       ns().Foreground(s.col(s.th.Faint)),
+		Placeholder:      ns().Foreground(s.col(s.th.Faint)),
+		Prompt:           ns().Foreground(s.col(s.th.Accent)),
+		Text:             ns().Foreground(s.col(s.th.Text)),
 	}
 	blurred := focused
-	blurred.Text = ns().Foreground(s.th.Subtle)
-	ta.FocusedStyle, ta.BlurredStyle = focused, blurred
-	ta.Cursor.Style = ns().Foreground(s.th.Text)
-	ta.Cursor.TextStyle = ns().Foreground(s.th.Text)
-	ta.Cursor.SetMode(cursor.CursorStatic)
+	blurred.Text = ns().Foreground(s.col(s.th.Subtle))
+	ta.SetStyles(textarea.Styles{
+		Focused: focused,
+		Blurred: blurred,
+		Cursor: textarea.CursorStyle{
+			Color: s.col(s.th.Text),
+			Blink: false,
+		},
+	})
 	return ta
 }

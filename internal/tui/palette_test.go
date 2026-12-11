@@ -5,11 +5,11 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cooperspencer/frg/internal/config"
 	"github.com/cooperspencer/frg/internal/forge"
-	"github.com/muesli/termenv"
 	"github.com/rs/zerolog"
 )
 
@@ -53,7 +53,7 @@ func TestPalette(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	defer st.Close()
 	ctx := &Ctx{F: f, St: st, Ctx: c, User: u}
 	pressed := ""
@@ -78,20 +78,20 @@ func TestPalette(t *testing.T) {
 	}
 	typ := func(s string) {
 		for _, r := range s {
-			exec(func() tea.Msg { return tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}} })
+			exec(func() tea.Msg { return tea.KeyPressMsg{Code: r, Text: string(r)} })
 		}
 	}
-	key := func(kt tea.KeyType) { _, cmd := app.Update(tea.KeyMsg{Type: kt}); exec(cmd) }
+	key := func(km tea.KeyPressMsg) { _, cmd := app.Update(km); exec(cmd) }
 	open := func() {
 		t.Helper()
-		key(tea.KeyCtrlK)
+		key(tea.KeyPressMsg{Code: 'k', Mod: tea.ModCtrl})
 		if app.pal == nil {
 			t.Fatal("ctrl+k should open the palette")
 		}
 	}
 
 	open()
-	v := ansi.Strip(app.View())
+	v := ansi.Strip(app.View().Content)
 	for _, want := range []string{"New thing", "Others", "andy/api", "Pick a theme"} {
 		if !strings.Contains(v, want) {
 			t.Errorf("palette without %q:\n%s", want, v)
@@ -101,28 +101,28 @@ func TestPalette(t *testing.T) {
 	if pressed != "" {
 		t.Fatal("keys typed into the palette must not reach the page")
 	}
-	key(tea.KeyEsc)
+	key(tea.KeyPressMsg{Code: tea.KeyEscape})
 	if app.pal != nil || len(app.stack) != 1 {
 		t.Fatal("esc should only close the palette")
 	}
 
 	open()
 	typ("new th")
-	key(tea.KeyEnter)
+	key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if pressed != "n" || app.pal != nil {
 		t.Fatalf("enter on an action should press its key: pressed %q", pressed)
 	}
 
 	open()
 	typ("others")
-	key(tea.KeyEnter)
+	key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if home.t.Active != 1 {
 		t.Fatalf("Go to should switch the tab: active %d", home.t.Active)
 	}
 
 	open()
 	typ("web")
-	key(tea.KeyEnter)
+	key(tea.KeyPressMsg{Code: tea.KeyEnter})
 	if len(app.stack) != 2 || app.top().Title() != "andy/web" {
 		t.Fatalf("choosing a repository should open it: %d pages, top %q", len(app.stack), app.top().Title())
 	}
@@ -130,21 +130,21 @@ func TestPalette(t *testing.T) {
 	// mouse: a click on a row runs it, one outside closes the palette
 	open()
 	typ("pick a theme")
-	s := shown(t, st, app.View())
+	s := shown(t, st, app.View().Content)
 	_, cmd := app.Update(s.at("Pick a theme"))
 	exec(cmd)
 	if _, ok := app.top().(*ThemePage); !ok || app.pal != nil {
 		t.Fatalf("a click on a row should run it: top %T", app.top())
 	}
-	key(tea.KeyEsc)
+	key(tea.KeyPressMsg{Code: tea.KeyEscape})
 	open()
-	app.Update(tea.MouseMsg{X: 0, Y: 29, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft})
+	app.Update(tea.MouseClickMsg{X: 0, Y: 29, Button: tea.MouseLeft})
 	if app.pal != nil {
 		t.Error("a click outside should close the palette")
 	}
 
 	// the footer offers it first
-	if v := ansi.Strip(app.View()); !strings.Contains(strings.Split(v, "\n")[29], "ctrl+k commands") {
+	if v := ansi.Strip(app.View().Content); !strings.Contains(strings.Split(v, "\n")[29], "ctrl+k commands") {
 		t.Errorf("footer: %q", strings.Split(v, "\n")[29])
 	}
 }

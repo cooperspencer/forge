@@ -1,26 +1,21 @@
 package tui
 
 import (
-	"io"
 	"strings"
 	"testing"
 
-	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
-	"github.com/muesli/termenv"
 )
 
-func stylesFor(p termenv.Profile) *Styles {
-	r := lipgloss.NewRenderer(io.Discard)
-	r.SetColorProfile(p)
-	r.SetHasDarkBackground(true)
-	return NewStyles(r)
+func stylesFor(p colorprofile.Profile) *Styles {
+	return NewStyles(p, true)
 }
 
 const goSrc = "package main\n\n// hello\nfunc main() {\n\tprintln(\"hi\", 42)\n}\n"
 
 func TestHighlightKeepsText(t *testing.T) {
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	out := st.Highlight("main.go", goSrc)
 	if out == goSrc || !strings.Contains(out, "\x1b[") {
 		t.Fatal("Go source not highlighted")
@@ -42,7 +37,7 @@ func TestHighlightKeepsText(t *testing.T) {
 }
 
 func TestHighlightDetection(t *testing.T) {
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	for name, code := range map[string]string{
 		"Dockerfile":    "FROM alpine\nRUN echo hi\n",
 		".frg.yml":      "jobs:\n  a: {image: alpine}\n",
@@ -65,11 +60,11 @@ func TestHighlightDetection(t *testing.T) {
 }
 
 func TestHighlightProfiles(t *testing.T) {
-	if out := stylesFor(termenv.Ascii).Highlight("main.go", goSrc); out != goSrc {
+	if out := stylesFor(colorprofile.Ascii).Highlight("main.go", goSrc); out != goSrc {
 		t.Error("colour codes sent to a terminal without colours")
 	}
 	// 256 colours: still highlighted
-	if out := stylesFor(termenv.ANSI256).Highlight("main.go", goSrc); out == goSrc {
+	if out := stylesFor(colorprofile.ANSI256).Highlight("main.go", goSrc); out == goSrc {
 		t.Error("not highlighted with 256 colours")
 	}
 }
@@ -77,7 +72,7 @@ func TestHighlightProfiles(t *testing.T) {
 const patch = "@@ -1,3 +1,3 @@\n package main\n-func old() {}\n+func new() { return }\n\\ No newline at end of file\n"
 
 func TestHighlightDiff(t *testing.T) {
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	out := st.HighlightDiff("main.go", patch)
 	if got := ansi.Strip(out); got != patch {
 		t.Errorf("diff text changed:\n%q\n%q", got, patch)
@@ -87,7 +82,7 @@ func TestHighlightDiff(t *testing.T) {
 		t.Error("changed lines not tinted")
 	}
 	// 16 colours: no background tints, plain diff colouring as before.
-	st16 := stylesFor(termenv.ANSI)
+	st16 := stylesFor(colorprofile.ANSI)
 	if got, want := st16.HighlightDiff("main.go", patch), st16.colorDiff(patch, 0); got != want {
 		t.Errorf("16-colour diff differs from colorDiff:\n%q\n%q", got, want)
 	}

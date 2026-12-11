@@ -4,8 +4,8 @@ import (
 	"fmt"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -266,11 +266,11 @@ func (p *TabPage) Update(msg tea.Msg) (Page, tea.Cmd) {
 					t.List.SetCursor(i)
 					return p, nil
 				}
-				return p.Update(tea.KeyMsg{Type: tea.KeyEnter})
+				return p.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 			}
 		}
 		return p, nil
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		owned := false
 		if o, ok := t.Custom.(interface{ OwnsKey(string) bool }); ok {
 			owned = o.OwnsKey(msg.String())

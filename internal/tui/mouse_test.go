@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cooperspencer/frg/internal/config"
 	"github.com/cooperspencer/frg/internal/forge"
-	"github.com/muesli/termenv"
 	"github.com/rs/zerolog"
 )
 
@@ -42,20 +42,20 @@ func shown(t *testing.T, st *Styles, out string) *screen {
 }
 
 // at returns a left click on the first occurrence of text.
-func (s *screen) at(text string) tea.MouseMsg {
+func (s *screen) at(text string) tea.MouseClickMsg {
 	s.t.Helper()
 	for y, l := range s.lines {
 		if i := strings.Index(l, text); i >= 0 {
-			return tea.MouseMsg{X: ansi.StringWidth(l[:i]), Y: y, Action: tea.MouseActionPress, Button: tea.MouseButtonLeft}
+			return tea.MouseClickMsg{X: ansi.StringWidth(l[:i]), Y: y, Button: tea.MouseLeft}
 		}
 	}
 	s.t.Fatalf("%q not on screen:\n%s", text, strings.Join(s.lines, "\n"))
-	return tea.MouseMsg{}
+	return tea.MouseClickMsg{}
 }
 
 func TestKeyMsg(t *testing.T) {
 	for key, want := range map[string]string{"enter": "enter", "ctrl+s": "ctrl+s", "shift+tab": "shift+tab", "esc": "esc",
-		"y": "y", "L": "L", "?": "?", "space": " ", "up": "up"} {
+		"y": "y", "L": "L", "?": "?", "space": "space", "up": "up"} {
 		k, ok := keyMsg(key)
 		if !ok || k.String() != want {
 			t.Errorf("keyMsg(%q) = %q, %v; want %q", key, k.String(), ok, want)
@@ -69,7 +69,7 @@ func TestKeyMsg(t *testing.T) {
 }
 
 func TestClickTabsAndRows(t *testing.T) {
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	defer st.Close()
 	var opened string
 	list := func(names ...string) *Tab {
@@ -112,7 +112,7 @@ func TestClickTabsAndRows(t *testing.T) {
 }
 
 func TestClickForm(t *testing.T) {
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	defer st.Close()
 	f := NewForm(&Ctx{St: st}, "x", []*Field{{Label: "Name", Value: "hello"}, {Label: "Kind", Options: []string{"one", "two"}},
 		{Label: "LFS", Checkbox: true, Placeholder: "Use LFS"}}, func(map[string]string) (tea.Cmd, error) { return nil, nil })
@@ -146,7 +146,7 @@ func TestClickFrame(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer f.Close()
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	ctx := &Ctx{F: f, St: st, Ctx: context.Background()}
 
 	pressed := ""
@@ -159,25 +159,25 @@ func TestClickFrame(t *testing.T) {
 	app.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 	app.Init()
 
-	app.Update(tea.MouseMsg{Action: tea.MouseActionPress, Button: tea.MouseButtonWheelDown})
+	app.Update(tea.MouseWheelMsg{Button: tea.MouseWheelDown})
 	if tab.List.Cursor() != 1 {
 		t.Errorf("wheel down: cursor %d", tab.List.Cursor())
 	}
-	app.Update(shown(t, st, app.View()).at("new thing"))
+	app.Update(shown(t, st, app.View().Content).at("new thing"))
 	if pressed != "n" {
 		t.Errorf("click on a footer hint: pressed %q", pressed)
 	}
 
 	// ctrl+g turns mouse reporting off (to select text) and on again
-	if _, cmd := app.Update(tea.KeyMsg{Type: tea.KeyCtrlG}); cmd == nil || !app.noMouse {
+	if _, cmd := app.Update(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl}); cmd == nil || !app.noMouse || app.View().MouseMode != tea.MouseModeNone {
 		t.Errorf("ctrl+g didn't turn the mouse off")
 	}
-	if app.Update(tea.KeyMsg{Type: tea.KeyCtrlG}); app.noMouse {
+	if app.Update(tea.KeyPressMsg{Code: 'g', Mod: tea.ModCtrl}); app.noMouse || app.View().MouseMode != tea.MouseModeCellMotion {
 		t.Errorf("second ctrl+g didn't turn the mouse back on")
 	}
 
 	app.Update(pushMsg{NewTextPage(ctx, "Detail", "body")})
-	app.Update(shown(t, st, app.View()).at("Home"))
+	app.Update(shown(t, st, app.View().Content).at("Home"))
 	if len(app.stack) != 1 {
 		t.Errorf("click on the Home breadcrumb: %d pages open", len(app.stack))
 	}

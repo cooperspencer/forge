@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cooperspencer/frg/internal/store"
 )
@@ -38,7 +38,7 @@ type logChunkMsg struct {
 }
 
 func NewRunPage(ctx *Ctx, r *store.Repo, run *store.Run) *RunPage {
-	p := &RunPage{ctx: ctx, repo: r, run: run, follow: true, log: viewport.New(80, 20)}
+	p := &RunPage{ctx: ctx, repo: r, run: run, follow: true, log: viewport.New(viewport.WithWidth(80), viewport.WithHeight(20))}
 	p.jobs = NewList(ctx.St, Column{Title: "", Width: 1}, Column{Title: "JOB", Flex: 1}, Column{Title: "TIME", Width: 7, Right: true})
 	p.jobs.NoHeader = true
 	return p
@@ -153,7 +153,7 @@ func (p *RunPage) renderLog() {
 			raw = p.ctx.St.Faint.Render("No output.")
 		}
 	}
-	p.log.SetContent(renderTerminal(raw, p.log.Width, p.ctx.St))
+	p.log.SetContent(renderTerminal(raw, p.log.Width(), p.ctx.St))
 }
 
 // renderTerminal emulates carriage returns (progress bars), strips dangerous
@@ -188,7 +188,8 @@ func (p *RunPage) SetSize(w, h int) {
 	if p.side {
 		jw := 36
 		p.jobs.SetSize(jw, body)
-		p.log.Width, p.log.Height = w-jw-3, body
+		p.log.SetWidth(w - jw - 3)
+		p.log.SetHeight(body)
 	} else {
 		jh := p.jobs.Len() + 1
 		if jh > body/3 {
@@ -198,7 +199,8 @@ func (p *RunPage) SetSize(w, h int) {
 			jh = 2
 		}
 		p.jobs.SetSize(w, jh)
-		p.log.Width, p.log.Height = w, body-jh-1
+		p.log.SetWidth(w)
+		p.log.SetHeight(body - jh - 1)
 	}
 	p.renderLog()
 	if p.follow {
@@ -260,7 +262,7 @@ func (p *RunPage) Update(msg tea.Msg) (Page, tea.Cmd) {
 			p.jobs.Focus(false)
 		}
 		return p, nil
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		switch msg.String() {
 		case "tab", "enter":
 			p.focusLog = !p.focusLog
@@ -376,7 +378,7 @@ func (p *RunPage) View() string {
 	head += "\n" + st.Faint.Render(strings.Repeat("─", p.w))
 	jobsBox, logBox := p.jobs.View(), p.ctx.St.Zone("runlog", p.log.View())
 	if p.side {
-		sep := strings.TrimSuffix(strings.Repeat(" "+st.Faint.Render("│")+" \n", p.log.Height+1), "\n")
+		sep := strings.TrimSuffix(strings.Repeat(" "+st.Faint.Render("│")+" \n", p.log.Height()+1), "\n")
 		jcol := lipgloss.JoinVertical(lipgloss.Left, st.Subtle.Render(" Jobs"), jobsBox)
 		lcol := lipgloss.JoinVertical(lipgloss.Left, logHead, logBox)
 		return head + "\n" + lipgloss.JoinHorizontal(lipgloss.Top, jcol, sep, lcol)

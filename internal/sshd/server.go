@@ -13,16 +13,15 @@ import (
 	"strings"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/ssh"
-	"github.com/charmbracelet/wish"
-	bm "github.com/charmbracelet/wish/bubbletea"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/ssh"
+	"charm.land/wish/v2"
+	bm "charm.land/wish/v2/bubbletea"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/cooperspencer/frg/internal/forge"
 	"github.com/cooperspencer/frg/internal/gitx"
 	"github.com/cooperspencer/frg/internal/store"
 	"github.com/cooperspencer/frg/internal/tui"
-	"github.com/muesli/termenv"
 	gossh "golang.org/x/crypto/ssh"
 )
 
@@ -133,8 +132,8 @@ func (s *Server) tui(sess ssh.Session, u *store.User) {
 		return
 	}
 	s.F.Log.Info().Str("user", nameOf(u)).Str("remote", sess.RemoteAddr().String()).Msg("tui session")
-	r := makeRenderer(sess)
-	ctx := &tui.Ctx{F: s.F, User: u, PubKey: sess.PublicKey(), St: tui.NewStyles(r), Ctx: sess.Context()}
+	prof, dark := sessionProfile(sess)
+	ctx := &tui.Ctx{F: s.F, User: u, PubKey: sess.PublicKey(), St: tui.NewStyles(prof, dark), Ctx: sess.Context()}
 	var first tui.Page
 	if u == nil && sess.PublicKey() != nil {
 		n, _ := s.F.Store.CountUsers(sess.Context())
@@ -155,7 +154,7 @@ func (s *Server) tui(sess ssh.Session, u *store.User) {
 	}
 	app := tui.New(ctx, first)
 	defer app.Close()
-	opts := append(bm.MakeOptions(sess), tea.WithAltScreen(), tea.WithMouseCellMotion())
+	opts := append(bm.MakeOptions(sess), tea.WithColorProfile(prof))
 	p := tea.NewProgram(app, opts...)
 	cctx, cancel := context.WithCancel(sess.Context())
 	defer cancel()
@@ -319,20 +318,19 @@ func (s *Server) printPushHints(w io.Writer, r *store.Repo, ups []forge.RefUpdat
 	}
 }
 
-// makeRenderer builds a colour-aware renderer from the client's TERM and
-// environment. We deliberately do not query the terminal (OSC 11): clients
-// that never answer (tmux, mosh, scripts) would block the session.
-// Clients can hint a light theme with `ssh -o SetEnv=FRG_THEME=light` or
-// COLORFGBG.
-func makeRenderer(sess ssh.Session) *lipgloss.Renderer {
+// sessionProfile detects the colour profile and dark/light background from the
+// client's TERM and environment. We deliberately do not query the terminal
+// (OSC 11): clients that never answer (tmux, mosh, scripts) would block the
+// session. Clients can hint a light theme with `ssh -o SetEnv=FRG_THEME=light`
+// or COLORFGBG.
+func sessionProfile(sess ssh.Session) (colorprofile.Profile, bool) {
 	pty, _, _ := sess.Pty()
 	env := sshEnviron(append(sess.Environ(), "TERM="+pty.Term))
+	dark := envDarkBackground(env)
 	if pty.Term == "" || pty.Term == "dumb" {
-		return lipgloss.NewRenderer(sess, termenv.WithProfile(termenv.Ascii))
+		return colorprofile.Ascii, dark
 	}
-	r := lipgloss.NewRenderer(sess, termenv.WithEnvironment(env), termenv.WithUnsafe(), termenv.WithColorCache(true))
-	r.SetHasDarkBackground(envDarkBackground(env))
-	return r
+	return colorprofile.Env(env), dark
 }
 
 func envDarkBackground(env sshEnviron) bool {

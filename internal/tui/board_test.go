@@ -5,10 +5,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/colorprofile"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cooperspencer/frg/internal/forge"
 	"github.com/cooperspencer/frg/internal/store"
-	"github.com/muesli/termenv"
 )
 
 func testBoard(cards int) *forge.Board {
@@ -28,7 +28,7 @@ func testBoard(cards int) *forge.Board {
 // TestBoardView: every line fills the width exactly, the height is kept, and
 // the selected card stays visible when the column scrolls.
 func TestBoardView(t *testing.T) {
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	for _, w := range []int{60, 80, 130} {
 		p := newBoardPane(&Ctx{St: st}, nil)
 		p.b = testBoard(12)
@@ -75,7 +75,7 @@ func TestBoardView(t *testing.T) {
 }
 
 func TestTabsView(t *testing.T) {
-	st := stylesFor(termenv.TrueColor)
+	st := stylesFor(colorprofile.TrueColor)
 	names := []string{"Code", "Commits", "Branches", "Tags", "Issues", "Board", "Pull requests", "Pipelines", "Releases", "Packages", "Activity", "Settings"}
 	tb := Tabs{Names: names}
 	if v := ansi.Strip(tb.View(st, 200)); !strings.Contains(v, "1 Code") || !strings.Contains(v, "0 Packages") || strings.Contains(v, "1 Settings") {
@@ -98,7 +98,7 @@ func TestTabsView(t *testing.T) {
 // TestBoardArrowEdges: ←/→ move between columns, but at the first/last
 // column they fall through to tab switching.
 func TestBoardArrowEdges(t *testing.T) {
-	p := newBoardPane(&Ctx{St: stylesFor(termenv.TrueColor)}, nil)
+	p := newBoardPane(&Ctx{St: stylesFor(colorprofile.TrueColor)}, nil)
 	if p.OwnsKey("left") || p.OwnsKey("right") {
 		t.Error("an unloaded board must not hold the arrows")
 	}

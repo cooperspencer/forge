@@ -4,13 +4,12 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
-	"io"
 	"strings"
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/colorprofile"
 	"github.com/cooperspencer/frg/internal/store"
 	"github.com/cooperspencer/frg/internal/tui"
 	gossh "golang.org/x/crypto/ssh"
@@ -32,12 +31,13 @@ func TestTUISessionReauth(t *testing.T) {
 			t.Fatal(err)
 		}
 		cp := *u
-		c := &tui.Ctx{F: f, User: &cp, PubKey: pk, St: tui.NewStyles(lipgloss.NewRenderer(io.Discard)), Ctx: ctx}
+		c := &tui.Ctx{F: f, User: &cp, PubKey: pk, St: tui.NewStyles(colorprofile.Ascii, true), Ctx: ctx}
 		app := tui.New(c, tui.NewHome(c))
 		t.Cleanup(app.Close)
 		// press reports whether the session is still alive after a key
 		press := func(k string) bool {
-			_, cmd := app.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)})
+			r := []rune(k)
+			_, cmd := app.Update(tea.KeyPressMsg{Code: r[0], Text: k})
 			if cmd == nil {
 				return true
 			}
@@ -98,13 +98,13 @@ func TestTUIRegisterEscRespectsAnonymousRead(t *testing.T) {
 
 	t.Run("anonymous_read false quits on esc and hides feed/repos", func(t *testing.T) {
 		f.Cfg.AnonymousRead = false
-		c := &tui.Ctx{F: f, User: nil, PubKey: pk, St: tui.NewStyles(lipgloss.NewRenderer(io.Discard)), Ctx: ctx}
+		c := &tui.Ctx{F: f, User: nil, PubKey: pk, St: tui.NewStyles(colorprofile.Ascii, true), Ctx: ctx}
 		reg := tui.NewRegisterPage(c, false)
 		app := tui.New(c, reg)
 		t.Cleanup(app.Close)
 		app.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 
-		view := app.View()
+		view := app.View().Content
 		if strings.Contains(view, "browse anonymously") {
 			t.Errorf("register view advertised anonymous browsing with AnonymousRead=false: %q", view)
 		}
@@ -112,7 +112,7 @@ func TestTUIRegisterEscRespectsAnonymousRead(t *testing.T) {
 			t.Errorf("register view missing quit hint with AnonymousRead=false: %q", view)
 		}
 
-		_, cmd := app.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		_, cmd := app.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 		if cmd == nil {
 			t.Fatal("esc on register page returned nil cmd with AnonymousRead=false")
 		}
@@ -137,17 +137,17 @@ func TestTUIRegisterEscRespectsAnonymousRead(t *testing.T) {
 
 	t.Run("anonymous_read true allows browsing on esc", func(t *testing.T) {
 		f.Cfg.AnonymousRead = true
-		c := &tui.Ctx{F: f, User: nil, PubKey: pk, St: tui.NewStyles(lipgloss.NewRenderer(io.Discard)), Ctx: ctx}
+		c := &tui.Ctx{F: f, User: nil, PubKey: pk, St: tui.NewStyles(colorprofile.Ascii, true), Ctx: ctx}
 		reg := tui.NewRegisterPage(c, false)
 		app := tui.New(c, reg)
 		t.Cleanup(app.Close)
 		app.Update(tea.WindowSizeMsg{Width: 100, Height: 30})
 
-		if view := app.View(); !strings.Contains(view, "browse anonymously") {
+		if view := app.View().Content; !strings.Contains(view, "browse anonymously") {
 			t.Errorf("register view missing anonymous browsing hint: %q", view)
 		}
 
-		_, cmd := app.Update(tea.KeyMsg{Type: tea.KeyEsc})
+		_, cmd := app.Update(tea.KeyPressMsg{Code: tea.KeyEscape})
 		if cmd == nil {
 			t.Fatal("esc on register page returned nil cmd")
 		}

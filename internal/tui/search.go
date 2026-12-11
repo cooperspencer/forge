@@ -5,8 +5,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 	"github.com/cooperspencer/frg/internal/forge"
 	"github.com/cooperspencer/frg/internal/store"
@@ -72,7 +72,7 @@ func (p *searchPane) Load()           {}
 func (p *searchPane) Capturing() bool { return p.typing || p.list.Filtering() }
 func (p *searchPane) SetSize(w, h int) {
 	p.w, p.h = w, h
-	p.input.Width = w - 6
+	p.input.SetWidth(w - 6)
 	p.list.SetSize(w, max(2, h-5)) // label, input box (3), status
 }
 
@@ -130,10 +130,10 @@ func (p *searchPane) Update(msg tea.Msg) (tea.Cmd, bool) {
 				p.list.SetCursor(i)
 				return nil, true
 			}
-			return p.Update(tea.KeyMsg{Type: tea.KeyEnter})
+			return p.Update(tea.KeyPressMsg{Code: tea.KeyEnter})
 		}
 		return nil, false
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		k := msg.String()
 		if p.typing {
 			switch k {

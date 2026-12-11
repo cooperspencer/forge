@@ -4,7 +4,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -76,7 +76,7 @@ func (s *Styles) mdBlocks(lines []string, w int) string {
 				i++
 			}
 			inner := s.mdBlocks(q, w-2)
-			bar := s.r.NewStyle().Foreground(s.th.Accent).Render("│ ")
+			bar := lipgloss.NewStyle().Foreground(s.col(s.th.Accent)).Render("│ ")
 			var b []string
 			for _, ql := range strings.Split(strings.TrimRight(inner, "\n"), "\n") {
 				b = append(b, bar+s.Subtle.Render(ql))
@@ -133,19 +133,19 @@ func (s *Styles) mdBlockStart(l string) bool {
 }
 
 func (s *Styles) mdHeading(level int, text string, w int) string {
-	st := s.r.NewStyle().Bold(true)
+	st := lipgloss.NewStyle().Bold(true)
 	switch level {
 	case 1:
-		st = st.Foreground(s.th.Accent)
+		st = st.Foreground(s.col(s.th.Accent))
 	case 2:
-		st = st.Foreground(s.th.Accent2)
+		st = st.Foreground(s.col(s.th.Accent2))
 	default:
-		st = st.Foreground(s.th.Text)
+		st = st.Foreground(s.col(s.th.Text))
 	}
 	h := ansi.Wordwrap(s.mdInline(text, st), w, " ")
 	switch level {
 	case 1:
-		return h + "\n" + s.r.NewStyle().Foreground(s.th.Accent).Render(strings.Repeat("━", min(w, ansi.StringWidth(h)+2)))
+		return h + "\n" + lipgloss.NewStyle().Foreground(s.col(s.th.Accent)).Render(strings.Repeat("━", min(w, ansi.StringWidth(h)+2)))
 	case 2:
 		return h + "\n" + s.Faint.Render(strings.Repeat("─", min(w, ansi.StringWidth(h)+2)))
 	}
@@ -179,7 +179,7 @@ func (s *Styles) mdList(items []string, w int) string {
 				delete(n, d)
 			}
 		}
-		marker := s.r.NewStyle().Foreground(s.th.Accent).Render([]string{"•", "◦", "▪"}[depth%3])
+		marker := lipgloss.NewStyle().Foreground(s.col(s.th.Accent)).Render([]string{"•", "◦", "▪"}[depth%3])
 		if m[2][0] >= '0' && m[2][0] <= '9' {
 			n[depth]++
 			if n[depth] == 1 {
@@ -192,7 +192,7 @@ func (s *Styles) mdList(items []string, w int) string {
 				}
 				n[depth] = start
 			}
-			marker = s.r.NewStyle().Foreground(s.th.Accent).Render(itoa(n[depth]) + ".")
+			marker = lipgloss.NewStyle().Foreground(s.col(s.th.Accent)).Render(itoa(n[depth]) + ".")
 		}
 		text := m[3]
 		switch {
@@ -313,16 +313,16 @@ type mdSpan struct {
 func (s *Styles) mdInline(text string, base lipgloss.Style) string {
 	var b strings.Builder
 	for _, sp := range parseInline(text, mdSpan{}) {
-		st := base.Renderer(s.r)
+		st := base
 		switch {
 		case sp.code:
-			st = st.Foreground(s.th.Accent2)
+			st = st.Foreground(s.col(s.th.Accent2))
 		case sp.wiki:
-			st = st.Foreground(s.th.Accent).Underline(true)
+			st = st.Foreground(s.col(s.th.Accent)).Underline(true)
 		case sp.link:
-			st = st.Foreground(s.th.Blue).Underline(true)
+			st = st.Foreground(s.col(s.th.Blue)).Underline(true)
 		case sp.faint:
-			st = st.Foreground(s.th.Faint)
+			st = st.Foreground(s.col(s.th.Faint))
 		}
 		if sp.bold {
 			st = st.Bold(true)

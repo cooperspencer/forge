@@ -4,9 +4,9 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -157,7 +157,7 @@ func (l *List) clamp() {
 
 // Update handles navigation and filter input. It reports whether the key was consumed.
 func (l *List) Update(msg tea.Msg) (bool, tea.Cmd) {
-	km, ok := msg.(tea.KeyMsg)
+	km, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		return false, nil
 	}
@@ -311,7 +311,7 @@ func (l *List) View() string {
 			// the background comes back after each piece's reset
 			on := onSeq(l.st.Selected)
 			pad := strings.Repeat(" ", max(l.w-ansi.StringWidth(line), 0))
-			line = l.st.SelMark.Render("▍") + on + strings.ReplaceAll(line[1:]+pad, sgrReset, sgrReset+on) + sgrReset
+			line = l.st.SelMark.Render("▍") + on + reapplyAfterReset(line[1:]+pad, on) + sgrReset
 		} else if i == l.cursor {
 			// strip inner styling so the selection background is continuous
 			plain := cell(ansi.Strip(line), l.w, false)

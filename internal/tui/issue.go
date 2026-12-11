@@ -5,8 +5,8 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/charmbracelet/bubbles/viewport"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/viewport"
+	tea "charm.land/bubbletea/v2"
 	"github.com/cooperspencer/frg/internal/forge"
 	"github.com/cooperspencer/frg/internal/store"
 )
@@ -22,7 +22,7 @@ type viewPane struct {
 }
 
 func newViewPane(render func(int) string) *viewPane {
-	return &viewPane{vp: viewport.New(80, 20), render: render}
+	return &viewPane{vp: viewport.New(viewport.WithWidth(80), viewport.WithHeight(20)), render: render}
 }
 
 func (v *viewPane) Load() {
@@ -32,7 +32,7 @@ func (v *viewPane) Load() {
 		v.vp.GotoBottom()
 	}
 }
-func (v *viewPane) SetSize(w, h int) { v.w = w; v.vp.Width, v.vp.Height = w, h; v.Load() }
+func (v *viewPane) SetSize(w, h int) { v.w = w; v.vp.SetWidth(w); v.vp.SetHeight(h); v.Load() }
 func (v *viewPane) Keys() []Key      { return append(append([]Key{}, v.keys...), Key{"↑↓", "scroll"}) }
 func (v *viewPane) Capturing() bool  { return false }
 func (v *viewPane) View() string     { return v.vp.View() }
@@ -41,7 +41,7 @@ func (v *viewPane) Update(msg tea.Msg) (tea.Cmd, bool) {
 	case refreshMsg:
 		v.Load()
 		return nil, true
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if v.handle != nil {
 			if cmd, ok := v.handle(msg.String()); ok {
 				return cmd, true
@@ -54,7 +54,7 @@ func (v *viewPane) Update(msg tea.Msg) (tea.Cmd, bool) {
 		case "G":
 			v.vp.GotoBottom()
 			return nil, true
-		case "up", "down", "k", "j", "pgup", "pgdown", "ctrl+u", "ctrl+d", " ":
+		case "up", "down", "k", "j", "pgup", "pgdown", "ctrl+u", "ctrl+d", " ", "space":
 			var cmd tea.Cmd
 			v.vp, cmd = v.vp.Update(msg)
 			return cmd, true

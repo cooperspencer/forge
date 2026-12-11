@@ -5,10 +5,10 @@ import (
 	"strings"
 	"sync"
 
+	"charm.land/lipgloss/v2"
 	"github.com/alecthomas/chroma/v2"
 	"github.com/alecthomas/chroma/v2/lexers"
-	"github.com/charmbracelet/lipgloss"
-	"github.com/muesli/termenv"
+	"github.com/charmbracelet/colorprofile"
 )
 
 // Syntax highlighting: chroma tokenizes, and tokens are coloured through the
@@ -41,39 +41,38 @@ func onSeq(s lipgloss.Style) string {
 	return ""
 }
 
-func newHighlighter(r *lipgloss.Renderer, t *Theme) *highlighter {
+func newHighlighter(prof colorprofile.Profile, dark bool, t *Theme) *highlighter {
 	h := &highlighter{styles: map[chroma.TokenType]synStyle{}}
-	prof := r.ColorProfile()
-	if prof == termenv.Ascii {
+	if prof <= colorprofile.Ascii {
 		return h
 	}
 	h.enabled = true
-	fg := func(c lipgloss.TerminalColor) lipgloss.Style { return r.NewStyle().Foreground(c) }
+	col := func(c themeColor) lipgloss.Style { return lipgloss.NewStyle().Foreground(prof.Convert(c.resolve(dark))) }
 	set := func(s lipgloss.Style, types ...chroma.TokenType) {
 		for _, t := range types {
 			h.styles[t] = synStyle{on: onSeq(s)}
 		}
 	}
-	set(fg(t.SynKeyword), chroma.Keyword, chroma.KeywordNamespace, chroma.KeywordDeclaration, chroma.KeywordReserved,
+	set(col(t.SynKeyword), chroma.Keyword, chroma.KeywordNamespace, chroma.KeywordDeclaration, chroma.KeywordReserved,
 		chroma.CommentPreproc, chroma.CommentPreprocFile, chroma.OperatorWord, chroma.NameException)
-	set(fg(t.SynType), chroma.KeywordType, chroma.NameClass, chroma.NameBuiltin, chroma.NameBuiltinPseudo,
+	set(col(t.SynType), chroma.KeywordType, chroma.NameClass, chroma.NameBuiltin, chroma.NameBuiltinPseudo,
 		chroma.NameNamespace, chroma.NameEntity)
-	set(fg(t.SynConstant), chroma.KeywordConstant, chroma.NameConstant, chroma.LiteralNumber, chroma.Literal,
+	set(col(t.SynConstant), chroma.KeywordConstant, chroma.NameConstant, chroma.LiteralNumber, chroma.Literal,
 		chroma.NameAttribute, chroma.NameVariableMagic, chroma.LiteralStringSymbol)
-	set(fg(t.SynString), chroma.LiteralString, chroma.LiteralStringEscape, chroma.LiteralStringRegex)
-	set(fg(t.SynComment).Italic(true), chroma.Comment, chroma.CommentHashbang, chroma.CommentSpecial)
-	set(fg(t.SynFunction), chroma.NameFunction, chroma.NameFunctionMagic, chroma.NameDecorator, chroma.NameLabel)
-	set(fg(t.SynTag), chroma.NameTag)
-	set(fg(t.SynConstant).Bold(true), chroma.GenericHeading, chroma.GenericSubheading)
-	set(r.NewStyle().Bold(true), chroma.GenericStrong)
-	set(r.NewStyle().Italic(true), chroma.GenericEmph)
-	set(fg(t.Green), chroma.GenericInserted)
-	set(fg(t.Red), chroma.GenericDeleted)
+	set(col(t.SynString), chroma.LiteralString, chroma.LiteralStringEscape, chroma.LiteralStringRegex)
+	set(col(t.SynComment).Italic(true), chroma.Comment, chroma.CommentHashbang, chroma.CommentSpecial)
+	set(col(t.SynFunction), chroma.NameFunction, chroma.NameFunctionMagic, chroma.NameDecorator, chroma.NameLabel)
+	set(col(t.SynTag), chroma.NameTag)
+	set(col(t.SynConstant).Bold(true), chroma.GenericHeading, chroma.GenericSubheading)
+	set(lipgloss.NewStyle().Bold(true), chroma.GenericStrong)
+	set(lipgloss.NewStyle().Italic(true), chroma.GenericEmph)
+	set(col(t.Green), chroma.GenericInserted)
+	set(col(t.Red), chroma.GenericDeleted)
 	// Background tints only where the terminal can show subtle shades;
 	// with 16 colours they would become solid green/red blocks.
-	if prof == termenv.TrueColor || prof == termenv.ANSI256 {
-		h.addBg = onSeq(r.NewStyle().Background(t.DiffAddBg))
-		h.delBg = onSeq(r.NewStyle().Background(t.DiffDelBg))
+	if prof == colorprofile.TrueColor || prof == colorprofile.ANSI256 {
+		h.addBg = onSeq(lipgloss.NewStyle().Background(prof.Convert(t.DiffAddBg.resolve(dark))))
+		h.delBg = onSeq(lipgloss.NewStyle().Background(prof.Convert(t.DiffDelBg.resolve(dark))))
 	}
 	return h
 }

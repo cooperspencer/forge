@@ -3,8 +3,8 @@ package tui
 import (
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	"github.com/cooperspencer/frg/internal/store"
 )
 
@@ -68,8 +68,8 @@ func (p *ThemePage) rows() []Row {
 			mark = st.StatusOK.Render("✓")
 		}
 		var sw strings.Builder
-		for _, c := range []lipgloss.TerminalColor{t.Accent, t.Accent2, t.Green, t.Yellow, t.Red, t.Blue, t.Pink, t.Teal} {
-			sw.WriteString(st.r.NewStyle().Foreground(c).Render("●"))
+		for _, c := range []themeColor{t.Accent, t.Accent2, t.Green, t.Yellow, t.Red, t.Blue, t.Pink, t.Teal} {
+			sw.WriteString(lipgloss.NewStyle().Foreground(st.col(c)).Render("●"))
 		}
 		rows = append(rows, Row{Cols: []string{mark, st.Bold.Render(t.Name), sw.String(), st.Subtle.Render(t.Desc)},
 			Filter: t.Name + " " + t.Desc, Data: t})
@@ -131,7 +131,7 @@ func (p *ThemePage) Update(msg tea.Msg) (Page, tea.Cmd) {
 			p.list.SetCursor(i)
 			p.preview()
 		}
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if !p.list.Filtering() && msg.String() == "enter" {
 			return p, p.apply()
 		}
@@ -171,5 +171,5 @@ func (p *ThemePage) sample() string {
 	if p.w < 90 {
 		return left
 	}
-	return lipgloss.JoinHorizontal(lipgloss.Top, st.r.NewStyle().Width(p.w/2+10).Render(left), right)
+	return lipgloss.JoinHorizontal(lipgloss.Top, lipgloss.NewStyle().Width(p.w/2+10).Render(left), right)
 }
